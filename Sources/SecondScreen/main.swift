@@ -184,6 +184,7 @@ let makeRestartArguments: (Config) -> [String] = { cfg in
     args += [cfg.autoSize ? "--auto-size" : "--no-auto-size"]
     args += [cfg.lowImpact ? "--low-impact" : "--no-low-impact"]
     args += [cfg.autoLowImpact ? "--auto-low-impact" : "--no-auto-low-impact"]
+    args += ["--codec", cfg.codecMode.rawValue]
     if cfg.verbose { args += ["--verbose"] }
     return args
 }
@@ -253,6 +254,19 @@ let handleRuntimeConditionsChange: () -> Void = {
         restartProcess(newConfig, "adaptive fps: \(reason)")
     }
 }
+// HEVC -> H.264 fallback in --codec auto mode: a page whose MSE cannot decode the
+// HEVC init record sends {"type":"fallback"} and the host restarts with H.264 for
+// the rest of this launch lineage (auto-fit/low-impact restarts keep H.264).
+hub.onCodecFallback = {
+    DispatchQueue.main.async {
+        guard !restartInProgress else { return }
+        var newConfig = config
+        newConfig.codecMode = .h264
+        config = newConfig
+        Log.shared.info("switching to H.264 after browser codec rejection")
+        restartProcess(newConfig, "codec fallback HEVC → H.264")
+    }
+}
 var conditionObservers: [NSObjectProtocol] = []
 if config.autoLowImpact {
     let center = NotificationCenter.default
@@ -288,7 +302,7 @@ if useUI {
     }
     let streamNote = config.streamScale < 1 ? " · stream \(String(format: "%.2g", config.streamScale))×" : ""
     let summary = "\(config.pointWidth)×\(config.pointHeight) @\(config.scale)x · \(config.fps) fps · " +
-                  "\(config.streamBitrate / 1_000_000) Mb/s\(streamNote)"
+                  "\(config.streamBitrate / 1_000_000) Mb/s\(streamNote) · \(config.effectiveVideoCodec.displayName)"
     let menuBar = MenuBarController(displayName: config.displayName, summary: summary,
                                     accessCode: config.accessCode, links: links,
                                     lowImpact: config.lowImpact,

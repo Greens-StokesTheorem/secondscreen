@@ -84,6 +84,10 @@ final class StreamHub {
     /// Called (on the server queue) with a sole viewer's reported panel geometry.
     /// Return true if the host is reconfiguring (the connection will close soon).
     var onGeometryCheck: ((_ width: Int, _ height: Int, _ dpr: Double) -> Bool)?
+    /// Called (on the server queue) once when a page cannot decode the current
+    /// HEVC stream and the host is in `--codec auto` mode.
+    var onCodecFallback: (() -> Void)?
+    private var codecFallbackRequested = false
 
     init(config: Config, page: Data) {
         self.config = config
@@ -347,6 +351,8 @@ final class StreamHub {
                 "height": config.streamPixelHeight,
                 "fps": config.fps,
                 "accessCodeRequired": accessCode != nil,
+                "codec": config.effectiveVideoCodec.rawValue,
+                "autoCodec": config.codecMode == .auto,
             ], to: client)
 
             // Auto-fit: when no active viewer is using the current geometry, let this
@@ -386,6 +392,12 @@ final class StreamHub {
             guard client.active else { return }
             client.needsKey = true
             if client.inFlight == 0 { requestKeyframe() }
+
+        case "fallback":
+            guard client.authenticated, config.codecMode == .auto, !codecFallbackRequested else { return }
+            codecFallbackRequested = true
+            Log.shared.warn("client \(client.address) cannot decode \(config.effectiveVideoCodec.displayName); falling back to H.264")
+            onCodecFallback?()
 
         case "stats":
             guard client.active else { return }

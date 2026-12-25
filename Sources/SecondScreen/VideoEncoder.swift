@@ -18,6 +18,7 @@ final class VideoEncoder {
     private let width: Int
     private let height: Int
     private let fps: Int
+    let codec: VideoCodec
     private var session: VTCompressionSession?
     private var lastConfig: Data?
     private var frameIndex: Int64 = 0
@@ -32,10 +33,12 @@ final class VideoEncoder {
         return _droppedFrames
     }
 
-    init(width: Int, height: Int, fps: Int, bitrate: Int, callbackQueue: DispatchQueue) throws {
+    init(width: Int, height: Int, fps: Int, bitrate: Int,
+         codec: VideoCodec = .h264, callbackQueue: DispatchQueue) throws {
         self.width = width
         self.height = height
         self.fps = fps
+        self.codec = codec
         self.callbackQueue = callbackQueue
 
         var created: VTCompressionSession?
@@ -52,7 +55,7 @@ final class VideoEncoder {
             allocator: kCFAllocatorDefault,
             width: Int32(width),
             height: Int32(height),
-            codecType: kCMVideoCodecType_H264,
+            codecType: codec == .hevc ? kCMVideoCodecType_HEVC : kCMVideoCodecType_H264,
             encoderSpecification: spec as CFDictionary,
             imageBufferAttributes: attributes as CFDictionary,
             compressedDataAllocator: nil,
@@ -76,11 +79,14 @@ final class VideoEncoder {
         }
 
         set(kVTCompressionPropertyKey_RealTime, kCFBooleanTrue)
-        set(kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_H264_High_AutoLevel)
+        set(kVTCompressionPropertyKey_ProfileLevel,
+            codec == .hevc ? kVTProfileLevel_HEVC_Main_AutoLevel : kVTProfileLevel_H264_High_AutoLevel)
         set(kVTCompressionPropertyKey_AllowFrameReordering, kCFBooleanFalse)
         set(kVTCompressionPropertyKey_MaxFrameDelayCount, NSNumber(value: 0))
         set(kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality, kCFBooleanTrue)
-        set(kVTCompressionPropertyKey_H264EntropyMode, kVTH264EntropyMode_CABAC)
+        if codec == .h264 {
+            set(kVTCompressionPropertyKey_H264EntropyMode, kVTH264EntropyMode_CABAC)
+        }
         set(kVTCompressionPropertyKey_ExpectedFrameRate, NSNumber(value: fps))
         // Keep a keyframe at least every 2 s of the encoded media timeline. They are
         // required for reliable MSE random access on iPad Safari: buffer eviction and
@@ -94,7 +100,11 @@ final class VideoEncoder {
         let bytesPerSecond = Double(bitrate) * 1.5 / 8.0
         set(kVTCompressionPropertyKey_DataRateLimits,
             [NSNumber(value: bytesPerSecond), NSNumber(value: 1.0)] as CFArray)
-        set(kVTCompressionPropertyKey_MaxAllowedFrameQP, NSNumber(value: 26))
+        if codec == .h264 {
+            // Cap H.264 QP for sharp screen text; HEVC's quantizer mapping differs
+            // and the default rate control is used instead.
+            set(kVTCompressionPropertyKey_MaxAllowedFrameQP, NSNumber(value: 26))
+        }
 
         VTCompressionSessionPrepareToEncodeFrames(session)
 
@@ -110,7 +120,7 @@ final class VideoEncoder {
         } else {
             hardwareText = "unknown"
         }
-        Log.shared.info("H.264 encoder ready: \(width)x\(height) @\(fps)Hz, " +
+        Log.shared.info("\(codec.displayName) encoder ready: \(width)x\(height) @\(fps)Hz, " +
                         "target \(bitrate / 1_000_000) Mb/s, \(hardwareText), real-time")
         if !rejected.isEmpty {
             Log.shared.info("encoder properties not applied: \(rejected.joined(separator: ", "))")
@@ -188,9 +198,9 @@ final class VideoEncoder {
         let notSync = attachments?.first?[kCMSampleAttachmentKey_NotSync] as? Bool ?? false
         let isKey = !notSync
 
-        // Emit avcC whenever it appears or changes. It is normally attached to the
+        // Emit avcC/hvcC whenever it appears or changes. It is normally attached to the
         // first keyframe; the client needs it before any media fragment.
-        if let config = Self.avcC(from: format), config != lastConfig {
+        if let config = Self.decoderConfig(from: format, codec: codec), config != lastConfig {
             lastConfig = config
             onConfig?(config)
         }
@@ -208,16 +218,22 @@ final class VideoEncoder {
         onOutput?(token, data, isKey)
     }
 
-    /// Extracts the avcC payload (the AVCDecoderConfigurationRecord without box header).
-    static func avcC(from format: CMFormatDescription) -> Data? {
+    /// Extracts the decoder configuration record (avcC for H.264, hvcC for HEVC)
+    /// without its box header.
+    static func decoderConfig(from format: CMFormatDescription, codec: VideoCodec) -> Data? {
         if let atoms = CMFormatDescriptionGetExtension(
             format,
             extensionKey: kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms
         ) as? [String: Any] {
-            if let data = atoms["avcC"] as? Data, !data.isEmpty { return data }
-            if let data = atoms["avcC"] as? NSData, data.length > 0 { return data as Data }
+            if let data = atoms[codec.configBox] as? Data, !data.isEmpty { return data }
+            if let data = atoms[codec.configBox] as? NSData, data.length > 0 { return data as Data }
         }
+        guard codec == .h264 else { return nil } // HEVC hvcC is provided by VideoToolbox
+        return avcC(from: format)
+    }
 
+    /// Extracts the avcC payload (the AVCDecoderConfigurationRecord without box header).
+    static func avcC(from format: CMFormatDescription) -> Data? {
         // Fallback: build the record from the parameter sets VideoToolbox holds.
         var count = 0
         var nalHeaderLength: Int32 = 4
@@ -267,9 +283,34 @@ final class VideoEncoder {
         return record
     }
 
-    /// "avc1.64001f" style codec string from an avcC record.
-    static func codecString(avcC: Data) -> String {
-        guard avcC.count >= 4 else { return "avc1.42001f" }
-        return String(format: "avc1.%02x%02x%02x", avcC[1], avcC[2], avcC[3])
+    /// RFC 6381 codec string from an avcC or hvcC decoder record (e.g.
+    /// "avc1.640033" or "hvc1.1.6.L120.B0").
+    static func codecString(decoderConfig: Data, codec: VideoCodec) -> String {
+        if codec == .hevc { return hevcCodecString(hvcC: decoderConfig) }
+        guard decoderConfig.count >= 4 else { return "avc1.42001f" }
+        return String(format: "avc1.%02x%02x%02x", decoderConfig[1], decoderConfig[2], decoderConfig[3])
+    }
+
+    static func hevcCodecString(hvcC: Data) -> String {
+        guard hvcC.count >= 13 else { return "hvc1.1.6.L93.B0" }
+        let profileByte = hvcC[1]
+        let space = Int((profileByte >> 6) & 0x03)
+        let profileIDC = Int(profileByte & 0x1F)
+        let tier = (profileByte & 0x20) != 0 ? "H" : "L"
+        let compat = (UInt32(hvcC[2]) << 24) | (UInt32(hvcC[3]) << 16) |
+                     (UInt32(hvcC[4]) << 8) | UInt32(hvcC[5])
+        // RFC 6381 lists profile compatibility flags least-significant bit first.
+        var reversed: UInt32 = 0
+        for bit in 0..<32 where (compat & (UInt32(1) << UInt32(bit))) != 0 {
+            reversed |= UInt32(1) << UInt32(31 - bit)
+        }
+        let level = Int(hvcC[12])
+        var constraintBytes: [UInt8] = Array(hvcC[6..<12])
+        while let last = constraintBytes.last, last == 0 { constraintBytes.removeLast() }
+        let constraints = constraintBytes.isEmpty ? "" : "." +
+            constraintBytes.map { String(format: "%02X", $0) }.joined()
+        let spacePrefix = ["", "A", "B", "C"][Swift.min(space, 3)]
+        return "hvc1.\(spacePrefix)\(profileIDC).\(String(reversed, radix: 16, uppercase: true))" +
+               ".\(tier)\(level)\(constraints)"
     }
 }

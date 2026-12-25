@@ -415,6 +415,39 @@ struct ConfigTests {
                    "stream sweep \(w)x\(h)@\(scale) @\(fps) scale \(streamScale) -> \(got.description), stream \(sw)x\(sh)")
         }
 
+        // MARK: Codec policy + RFC 6381 codec strings
+
+        let codecDefault = Config.parse([])
+        expect(codecDefault.codecMode == .h264 && codecDefault.effectiveVideoCodec == .h264,
+               "H.264 is the compatible default codec")
+        let codecAuto = Config.parse(["--codec", "auto"])
+        expect(codecAuto.codecMode == .auto && codecAuto.effectiveVideoCodec == .hevc,
+               "--codec auto starts HEVC with fallback allowed")
+        let codecHevc = Config.parse(["--codec", "hevc"])
+        expect(codecHevc.codecMode == .hevc && codecHevc.effectiveVideoCodec == .hevc,
+               "--codec hevc forces HEVC")
+        let codecUpper = Config.parse(["--codec", "H264"])
+        expect(codecUpper.codecMode == .h264 && codecUpper.effectiveVideoCodec == .h264,
+               "--codec accepts uppercase values")
+        let codecBad = Config.parse(["--codec", "av1"])
+        expect(codecBad.showHelp, "unknown --codec shows help")
+        let codecRestart = Config.parse(["--codec", "auto", "--no-low-impact", "--auto-low-impact",
+                                         "--stream-scale", "0.5", "--fps", "60"], conditions: nominal)
+        expect(codecRestart.codecMode == .auto && codecRestart.effectiveVideoCodec == .hevc,
+               "restart-style args preserve --codec auto")
+
+        expect(VideoEncoder.hevcCodecString(hvcC: Data([0x01, 0x01, 0x60, 0x00, 0x00, 0x00,
+                                                       0xB0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x78])) ==
+               "hvc1.1.6.L120.B0",
+               "HEVC hvcC → RFC 6381 Main L120 codec string")
+        expect(VideoEncoder.hevcCodecString(hvcC: Data([0x01, 0x02, 0x60, 0x00, 0x00, 0x00,
+                                                       0x90, 0x00, 0x00, 0x00, 0x00, 0x00, 0x5D])) ==
+               "hvc1.2.6.L93.90",
+               "HEVC hvcC tier/profile/constraints codec string")
+        expect(VideoEncoder.codecString(decoderConfig: Data([0x01, 0x64, 0x00, 0x33, 0xFF]),
+                                        codec: .h264) == "avc1.640033",
+               "H.264 avcC → RFC 6381 codec string")
+
         // MARK: AccessCodeStore persistence (file-backed, no app launch)
 
         expect(AccessCodeStore.isValid("123456") && AccessCodeStore.isValid("maple") &&

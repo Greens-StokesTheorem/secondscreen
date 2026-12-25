@@ -112,7 +112,8 @@ final class StreamPipeline {
 
     init(config: Config) {
         self.config = config
-        self.muxer = FMP4Muxer(width: config.streamPixelWidth, height: config.streamPixelHeight, fps: config.fps)
+        self.muxer = FMP4Muxer(width: config.streamPixelWidth, height: config.streamPixelHeight,
+                               fps: config.fps, codec: config.effectiveVideoCodec)
         self.minInterval = 1.0 / Double(max(config.fps, 1))
     }
 
@@ -132,6 +133,7 @@ final class StreamPipeline {
                     height: self.config.streamPixelHeight,
                     fps: self.config.fps,
                     bitrate: self.config.streamBitrate,
+                    codec: self.config.effectiveVideoCodec,
                     callbackQueue: self.queue
                 )
                 created.onConfig = { [weak self] avcC in self?.handleConfig(avcC) }
@@ -363,8 +365,8 @@ final class StreamPipeline {
     private func handleConfig(_ avcC: Data) {
         lastAvcC = avcC
         let initSegment = muxer.initSegment(config: avcC)
-        let codec = VideoEncoder.codecString(avcC: avcC)
-        let packet = Self.makeInitPacket(avcC: avcC, initSegment: initSegment)
+        let codec = VideoEncoder.codecString(decoderConfig: avcC, codec: config.effectiveVideoCodec)
+        let packet = Self.makeInitPacket(avcC: avcC, initSegment: initSegment, videoCodec: config.effectiveVideoCodec)
         initPacket = packet
         Log.shared.info("stream config: codec=\(codec), init segment \(initSegment.count) bytes")
         onInit?(packet)
@@ -454,7 +456,8 @@ final class StreamPipeline {
         guard let avcC = lastAvcC else { failWarm(); return }
         // Reset the muxer timeline so the cached burst starts at decode time zero.
         let initSegment = muxer.initSegment(config: avcC)
-        let newInit = Self.makeInitPacket(avcC: avcC, initSegment: initSegment)
+        let newInit = Self.makeInitPacket(avcC: avcC, initSegment: initSegment,
+                                          videoCodec: config.effectiveVideoCodec)
         initPacket = newInit
 
         // Prime the browser's MSE buffer (~0.25 s) with real consecutive encoded
@@ -516,8 +519,8 @@ final class StreamPipeline {
         }
     }
 
-    private static func makeInitPacket(avcC: Data, initSegment: Data) -> Data {
-        let codec = VideoEncoder.codecString(avcC: avcC)
+    private static func makeInitPacket(avcC: Data, initSegment: Data, videoCodec: VideoCodec) -> Data {
+        let codec = VideoEncoder.codecString(decoderConfig: avcC, codec: videoCodec)
         var packet = Data(capacity: 2 + codec.utf8.count + initSegment.count)
         packet.append(0x02)
         packet.append(UInt8(codec.utf8.count))

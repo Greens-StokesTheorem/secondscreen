@@ -220,6 +220,11 @@ enum WebPage {
   let hudHideTimer = null;
   let lastGeometryKey = '';
   let geometryReportTimer = null;
+  // Codec negotiation (host --codec auto): a page whose MSE rejects HEVC sends a
+  // fallback request and waits for the host to restart with H.264.
+  var hostAutoCodec = false;
+  var codecFallbackPending = false;
+  var fallbackRequested = false;
 
   // Panel geometry reported to the host for auto-fit. Optional query overrides
   // (?gw=&gh=&gdpr=) pin a test geometry without changing the real screen path.
@@ -395,6 +400,24 @@ enum WebPage {
     hudHideTimer = null;
   }
 
+  // Called when the init codec is rejected by MediaSource. In --codec auto mode,
+  // ask the host to switch to H.264; otherwise show the normal cannot-play overlay.
+  function requestCodecFallback(codecName, detail) {
+    if (fallbackRequested || !hostAutoCodec) {
+      macLog('codec not supported: ' + codecName, 'error');
+      showOverlay('Cannot play video', detail || ('This browser cannot decode ' + codecName + '.'), null, '');
+      return false;
+    }
+    fallbackRequested = true;
+    codecFallbackPending = true;
+    macLog('codec not supported: ' + codecName + '; requesting H.264 fallback', 'error');
+    send({ type: 'fallback', codec: 'h264' });
+    showOverlay('Switching codec…',
+                'This browser cannot decode ' + codecName + '; reconnecting with H.264.',
+                null, '');
+    return true;
+  }
+
   // ───────────── MediaSource plumbing ─────────────
 
   function resetMedia() {
@@ -464,8 +487,7 @@ enum WebPage {
         if (userStarted) video.play().catch(() => {});
         macLog('MediaSource open: ' + codec);
       } catch (e) {
-        macLog('addSourceBuffer failed: ' + e.message, 'error');
-        showOverlay('Cannot play video', 'Codec not accepted: ' + codec, null, '');
+        requestCodecFallback(codec, 'Codec not accepted: ' + codec + ' (' + e.message + ')');
       }
     }, { once: true });
   }
@@ -518,8 +540,7 @@ enum WebPage {
     const newInit = bytes.slice(2 + len);
     const MS = window.MediaSource || window.ManagedMediaSource;
     if (!MS || !MS.isTypeSupported('video/mp4; codecs="' + newCodec + '"')) {
-      macLog('codec not supported: ' + newCodec, 'error');
-      showOverlay('Cannot play video', 'This browser cannot decode ' + newCodec + '.', null, '');
+      requestCodecFallback(newCodec, 'This browser cannot decode ' + newCodec + '.');
       return;
     }
     const changed = newCodec !== codec;
@@ -683,6 +704,7 @@ enum WebPage {
       // was still connecting, join as an active viewer right away.
       const passive = !userStarted;
       socketPassive = passive;
+      fallbackRequested = false;
       const geometry = currentGeometry();
       joined = true;
       lastGeometryKey = geometry.width + 'x' + geometry.height + '@' + geometry.dpr;
@@ -711,6 +733,15 @@ enum WebPage {
         try { msg = JSON.parse(event.data); } catch (_) { return; }
         if (msg.type === 'hello') {
           document.title = msg.name || SCREEN_NAME;
+          hostAutoCodec = !!msg.autoCodec;
+          if (codecFallbackPending) {
+            codecFallbackPending = false;
+            fallbackRequested = false;
+            if (!userStarted) {
+              showOverlay('SecondScreen', 'Tap to connect to your Mac.', 'Tap to connect',
+                          'On iPad: Share → Add to Home Screen for a chrome-free fullscreen.');
+            }
+          }
           if (TOKEN) saveCode(TOKEN);
         } else if (msg.type === 'error') {
           authFailed = true;

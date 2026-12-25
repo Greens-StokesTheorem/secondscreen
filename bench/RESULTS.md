@@ -318,6 +318,47 @@ was launched for these steps):
   11/11. Live menu/Power Mode toggling and scaled capture need one brief
   virtual-display session later.
 
+## Codec evaluation: HEVC with H.264 fallback (v1.3.1)
+
+Default remains H.264 for compatibility. `--codec auto` starts HEVC hardware
+(`hvc1`/`hvcC`, Main AutoLevel) and falls back to H.264 in the same launch if the page
+rejects the init codec; `--codec hevc` forces HEVC. `hello` carries `codec` and
+`autoCodec`; WebPage sends `{"type":"fallback","codec":"h264"}`, shows **Switching
+codec…**, and after the host re-exec restores **Tap to connect**. The fallback choice
+propagates through later auto-fit/low-impact restarts.
+
+**Synthetic before/after (`bench/codec-bench.swift` → `bench/results/codec-bench.json`,
+real VideoEncoder + FMP4Muxer, moving screen-like frames, no display, all frames
+delivered, no drops):**
+
+| Scenario | H.264 | HEVC | Note |
+|---|---:|---:|---|
+| 2388×1668 @60, 2 s high motion, target 16 Mb/s | 12.1–13.8 Mb/s | **7.9–10.3 Mb/s** | HEVC ~18–35% lower bitrate |
+| 1194×834 @60, 3 s mostly flat, target 4 Mb/s | 0.19 Mb/s | 0.48–0.54 Mb/s | H.264 smaller on simple low-res |
+| 1194×834 @30, 3 s mostly flat, target 4 Mb/s | 0.18–0.21 Mb/s | 0.35–0.56 Mb/s | H.264 smaller on simple low-res |
+
+Codec strings produced: `avc1.640033` (2x H.264), `avc1.640028`/`avc1.640020` (1x
+H.264), `hvc1.1.6.L150.B0` (2x HEVC), `hvc1.1.6.L120.B0` (1x HEVC). AVFoundation
+(`scripts/validate.swift`) decoded the muxed files: 1194×834 HEVC 180 frames / 3 s,
+2388×1668 HEVC 120 frames / 2 s, H.264 180 frames; all `isPlayable=true`,
+`reader status=2 (completed)`. System WebKit `MediaSource.isTypeSupported` returned
+true for `hvc1.1.6.L120.B0` and `hvc1.1.6.L150.B0`. An offscreen WKWebView MSE playback
+probe could not open MediaSource in the harness even for H.264, so WebKit playback still
+needs a live check. A brief live host smoke with `--codec auto --low-impact
+--stream-scale 0.5` validated the HEVC path in headless Edge end-to-end: HEVC hardware
+encoder 1194×834 @30Hz target 4 Mb/s, display 2388×1668 @30Hz, 0.5× capture, page init
+`codec=hvc1.1.6.L120.B0`, MediaSource open, video 1194×834 `readyState=4`, playing
+(17 fps, 0.4 Mb/s, 36 ms HUD). The test virtual display was cleaned up afterward; only
+the main display remained. iPad HEVC playback remains unverified (fallback covers MSE
+rejecting HEVC at init/addSourceBuffer).
+
+**Tests:** `scripts/test-config.sh` **249/249** (codec policy + RFC 6381 strings);
+`bench/codec-fallback-test.mjs` 2/2 (auto fallback message + overlay switching/restore
+on reconnect; non-auto shows Cannot play video and sends no fallback); code-entry
+10/10; geometry 11/11. Live brief check of low-impact + stream scale logged 30 fps
+cap/low-impact, encoder 1194×834@30Hz target 4 Mb/s, display 2388×1668@30Hz, capture
+1194×834@30Hz 0.5×, warm anchor 8 frames/91 KB, and Edge decoded 1194×834 playing.
+
 ## Verification checks run after the changes
 
 - `swift scripts/validate.swift` on a recorded live capture: AVFoundation reports
@@ -342,15 +383,15 @@ was launched for these steps):
   DPR change, pinned overrides, arbitrary panel rotation, partial override ignored, and
   raw portrait/landscape screen-order mismatches in both directions) with zero page
   errors.
-- Config/sanitizer/persistence/adaptive-fps/stream-scale: `scripts/test-config.sh`
-  passes all 240 pure-logic checks (no app launch/display) covering flags, restart args,
+- Config/sanitizer/persistence/adaptive-fps/stream-scale/codec: `scripts/test-config.sh`
+  passes all 249 pure-logic checks (no app launch/display) covering flags, restart args,
   ports, access codes, sanitizer device cases (including 1366×1024@2 @60 → 1176×882@2
   full stream vs native at 0.5 stream, 1920×1080@2 native at 0.5 stream, 390×844@2 →
   480×1038@2, small-panel floor 320×240@1 → 800×600@1), an invariant sweep (even dims,
   side ≤4096, H.264 level-5.1 macroblock budget, aspect <1%), `fromClient` validation,
   `AccessCodeStore` save/reuse/trim/invalid-replace/0600/write-failure behavior,
-  low-impact/Low Power/thermal fps capping, geometry re-sanitization, restart args, and
-  stream-scale dimensions/bitrate/budget.
+  low-impact/Low Power/thermal fps capping, geometry re-sanitization, restart args,
+  stream-scale dimensions/bitrate/budget, and codec policy/RFC 6381 codec strings.
 - Power assertions: verified via `pmset -g assertions` while a viewer is connected.
 
 ## How to reproduce
@@ -391,6 +432,8 @@ node bench/legacy-client-test.mjs
 #    virtual display needed)
 node bench/code-entry-test.mjs bench/results/v2-code-entry.json
 node bench/geometry-report-test.mjs bench/results/v2-geometry-report.json
+node bench/codec-fallback-test.mjs bench/results/v2-codec-fallback.json
+swiftc -parse-as-library -O Sources/SecondScreen/VideoCodec.swift Sources/SecondScreen/VideoEncoder.swift Sources/SecondScreen/FMP4Muxer.swift Sources/SecondScreen/Log.swift bench/codec-bench.swift -o /tmp/codec-bench && /tmp/codec-bench --json bench/results/codec-bench.json
 
 # 8. Dynamic auto-fit / --no-auto-size (test host on 18787/18788; creates virtual displays)
 SECONDSCREEN_NO_UI=1 SECONDSCREEN_LOG=/tmp/geom-test.log SECONDSCREEN_VIRTUAL_SERIAL=17 \

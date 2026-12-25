@@ -1,29 +1,31 @@
 import Foundation
 
-/// Minimal fragmented-MP4 muxer for a single H.264 video track.
+/// Minimal fragmented-MP4 muxer for a single H.264 or HEVC video track.
 ///
-/// The encoder gives us AVCC samples (4-byte big-endian NAL lengths) plus the avcC
-/// decoder record. `initSegment` produces ftyp+moov with an avc1 sample entry and a
-/// trex; every encoded frame becomes one moof+mdat pair with a single sample. That
-/// lets the browser feed a MediaSource with tiny low-latency chunks instead of
-/// waiting for multi-second segments.
+/// The encoder gives us AVCC-style samples (4-byte big-endian NAL lengths) plus the
+/// avcC/hvcC decoder record. `initSegment` produces ftyp+moov with an avc1 or hvc1
+/// sample entry and a trex; every encoded frame becomes one moof+mdat pair with a
+/// single sample. That lets the browser feed a MediaSource with tiny low-latency
+/// chunks instead of waiting for multi-second segments.
 ///
 /// Layout follows ISO/IEC 14496-12; works with Safari/Chrome MSE in sequence mode.
 final class FMP4Muxer {
     private let width: Int
     private let height: Int
+    private let codec: VideoCodec
     private let sampleDuration: UInt32
     private let timescale: UInt32 = 90_000
     private var sequence: UInt32 = 0
     private var decodeTime: UInt64 = 0
 
-    init(width: Int, height: Int, fps: Int) {
+    init(width: Int, height: Int, fps: Int, codec: VideoCodec = .h264) {
         self.width = width
         self.height = height
+        self.codec = codec
         self.sampleDuration = UInt32(90_000 / max(fps, 1))
     }
 
-    /// `config` is the avcC payload without its box header.
+    /// `config` is the avcC (H.264) or hvcC (HEVC) payload without its box header.
     func initSegment(config: Data) -> Data {
         sequence = 0
         decodeTime = 0
@@ -31,7 +33,8 @@ final class FMP4Muxer {
         let ftyp = box("ftyp") { d in
             d.ascii("isom")
             d.appendBE(UInt32(0x200))
-            d.ascii("isom"); d.ascii("iso6"); d.ascii("avc1"); d.ascii("mp41")
+            d.ascii("isom"); d.ascii("iso6")
+            d.ascii(codec == .hevc ? "hvc1" : "avc1"); d.ascii("mp41")
         }
 
         let mvhd = fullBox("mvhd", version: 0, flags: 0) { d in
@@ -66,7 +69,7 @@ final class FMP4Muxer {
             d.ascii("VideoHandler"); d.zeros(1)
         }
 
-        let visualEntry = box("avc1") { d in
+        let visualEntry = box(codec.sampleEntry) { d in
             d.zeros(6); d.appendBE(UInt16(1))                       // reserved, data_reference_index
             d.zeros(16)                                             // pre_defined, reserved
             d.appendBE(UInt16(width)); d.appendBE(UInt16(height))
@@ -74,7 +77,7 @@ final class FMP4Muxer {
             d.appendBE(UInt32(0)); d.appendBE(UInt16(1))            // reserved, frame_count
             d.zeros(32)                                             // compressorname
             d.appendBE(UInt16(0x0018)); d.appendBE(UInt16(0xFFFF))  // depth, pre_defined
-            d.append(box("avcC") { $0.append(config) })
+            d.append(box(codec.configBox) { $0.append(config) })
         }
 
         let stsd = fullBox("stsd", version: 0, flags: 0) { d in

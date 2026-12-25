@@ -59,6 +59,10 @@ struct Config {
     var autoLowImpact = true
     /// Why `fps` was capped below `requestedFps` (for logs), or nil.
     var fpsCapReason: String?
+    /// Video codec policy: h264 (default, widest browser compatibility), auto
+    /// (HEVC with a page-requested H.264 fallback), or hevc (forced).
+    var codecMode: CodecMode = .h264
+    var effectiveVideoCodec: VideoCodec { codecMode == .h264 ? .h264 : .hevc }
     var bitrate = 16_000_000
     var httpPort: UInt16 = 8787
     var wsPort: UInt16 = 8788
@@ -102,7 +106,11 @@ struct Config {
                            1.5x. Target bitrate scales with pixel area; auto-fit's
                            H.264 budget counts stream pixels, so lower scales can fit
                            larger virtual displays at 60 fps.
-      --bitrate <bps>      H.264 target bitrate in bits/sec (default 16000000)
+      --codec <h264|auto|hevc>
+                           Video codec (default h264 for widest browser support).
+                           auto = HEVC first with automatic H.264 fallback if the
+                           page's MSE rejects HEVC; hevc = force HEVC.
+      --bitrate <bps>      Video target bitrate in bits/sec (default 16000000)
       --name <text>        Display name shown in Displays settings (default SecondScreen)
       --no-arrange         Do not automatically place the display right of the main one
       --no-cursor          Hide the mouse pointer in the stream
@@ -136,6 +144,7 @@ struct Config {
       SecondScreen --width 834 --height 1194 --auto-size   # start portrait, then auto-fit
       SecondScreen --low-impact              # cap at 30 fps regardless of power state
       SecondScreen --stream-scale 0.5        # 1x-size stream from a 2x display
+      SecondScreen --codec auto              # HEVC, fallback to H.264 if rejected
       SecondScreen --bitrate 10000000       # lower bandwidth
     """
 
@@ -183,6 +192,15 @@ struct Config {
             case "--stream-scale":
                 if let v = next(arg), let n = Double(v), n.isFinite {
                     config.streamScale = Swift.min(1.0, Swift.max(0.25, n))
+                }
+            case "--codec":
+                if let v = next(arg) {
+                    if let mode = CodecMode(rawValue: v.lowercased()) {
+                        config.codecMode = mode
+                    } else {
+                        fputs("--codec must be h264, auto, or hevc\n", stderr)
+                        config.showHelp = true
+                    }
                 }
             case "--bitrate":
                 if let v = next(arg), let n = Int(v) { config.bitrate = n }

@@ -1,0 +1,47 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "auto-hevc-fallback-requested-and-restored",
+      "ok": true,
+      "fallbackMessage": {
+        "type": "fallback",
+        "codec": "h264"
+      },
+      "switchingState": {
+        "overlayHidden": false,
+        "title": "Switching codec…",
+        "msg": "This browser cannot decode hvc1.999.999.L999.FF; reconnecting with H.264.",
+        "button": "Tap to connect",
+        "buttonHidden": true,
+        "inputHidden": true,
+        "hudVisible": false
+      },
+      "restoredState": {
+        "overlayHidden": false,
+        "title": "SecondScreen",
+        "msg": "Tap to connect to your Mac.",
+        "button": "Tap to connect",
+        "buttonHidden": false,
+        "inputHidden": true,
+        "hudVisible": false
+      },
+      "connections": 2
+    },
+    {
+      "step": "non-auto-host-shows-error-without-fallback",
+      "ok": true,
+      "state": {
+        "overlayHidden": false,
+        "title": "Cannot play video",
+        "msg": "This browser cannot decode hvc1.999.999.L999.FF.",
+        "button": "Tap to connect",
+        "buttonHidden": true,
+        "inputHidden": true,
+        "hudVisible": false
+      },
+      "totalFallbackMessages": 1
+    }
+  ],
+  "pageErrors": []
+}

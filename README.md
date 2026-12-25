@@ -143,7 +143,11 @@ capture supervisor picks it up automatically.
 --stream-scale <0.25-1.0>
                       Fraction of display backing pixels captured/encoded (default
                       1.0); 0.5 = 1x stream from a 2x display, 0.75 = 1.5x
---bitrate <bps>       H.264 target bitrate (default 16000000 = 16 Mb/s)
+--codec <h264|auto|hevc>
+                      Video codec (default h264 for widest browser support).
+                      auto = HEVC first with automatic H.264 fallback if the page's
+                      MSE rejects HEVC; hevc = force HEVC
+--bitrate <bps>       Video target bitrate (default 16000000 = 16 Mb/s)
 --name <text>         Display name in System Settings (default SecondScreen)
 --no-arrange          Do not place the display to the right of the main one
 --no-cursor           Hide the pointer in the stream
@@ -181,6 +185,7 @@ SecondScreen --no-auto-low-impact
 # 1x-size stream from a 2x display (4× fewer encoded pixels / decode work)
 SecondScreen --stream-scale 0.5
 SecondScreen --stream-scale 0.75 --low-impact
+SecondScreen --codec auto
 
 # Fixed simple code for a Home Screen bookmark
 SecondScreen --access-code maple
@@ -236,6 +241,43 @@ from the virtual display's full backing resolution:
   letterboxes it with `object-fit: contain`; remote text is softer at lower scales.
   Auto-fit, low-impact/fps changes, restart args and the menu summary all preserve and
   show the stream scale and effective target.
+
+### Codec policy: H.264 default, HEVC with automatic fallback
+
+The default codec remains **H.264** (`avc1.6400xx`, `avc1`/`avcC` fMP4) for the widest
+browser support, legacy v1 pages, and the benchmark/low-res cases where it is smaller.
+HEVC (`hvc1`/`hvcC`, hardware Main AutoLevel, RFC 6381 codec strings such as
+`hvc1.1.6.L120.B0`) is available via `--codec`:
+
+- `--codec auto`: encode HEVC first. Every `hello` includes `codec` and `autoCodec`.
+  The page checks the init codec with `MediaSource.isTypeSupported` (and
+  `addSourceBuffer` failures); if HEVC is rejected it sends
+  `{"type":"fallback","codec":"h264"}`, shows **Switching codec…**, and the host
+  cleanly re-execs with H.264 (same PID, options, code and saved code; ~1s reconnect).
+  The fallback choice is kept across later auto-fit/low-impact restarts for that
+  launch. On reconnect the page restores the **Tap to connect** overlay.
+- `--codec hevc`: force HEVC (no fallback; only use where you know the browser
+  decodes HEVC MSE). `--codec h264`: H.264 only (default).
+- Old v1 pages do not implement the fallback message, so keep the default H.264 when
+  serving legacy pages; `--codec auto` is intended for current Safari/iPad pages.
+
+Measured evaluation (`bench/codec-bench.swift`, synthetic moving screen-like frames,
+real `VideoEncoder` + `FMP4Muxer`, no virtual display):
+
+| Scenario (same target bitrate, no drops) | H.264 avg | HEVC avg | Result |
+|---|---:|---:|---|
+| 2388×1668 @60, 2 s high-motion 2x, target 16 Mb/s | 12.1–13.8 Mb/s | **7.9–10.3 Mb/s** | HEVC **~18–35% lower bitrate** |
+| 1194×834 @60, 3 s mostly-flat 1x, target 4 Mb/s | 0.19 Mb/s | 0.48–0.54 Mb/s | H.264 smaller on flat/simple low-res scenes |
+| 1194×834 @30, 3 s mostly-flat 1x, target 4 Mb/s | 0.18–0.21 Mb/s | 0.35–0.56 Mb/s | H.264 smaller on flat/simple low-res scenes |
+
+Both codecs' muxed fMP4s decode fully with AVFoundation (180/120 frames at the expected
+dimensions); system WebKit reports `MediaSource.isTypeSupported` true for the exact
+HEVC codec strings; the fallback page flow is covered by `bench/codec-fallback-test.mjs`.
+A brief live smoke with `--codec auto --low-impact --stream-scale 0.5` showed headless
+Edge decoding the HEVC stream end-to-end (`hvc1.1.6.L120.B0`, MediaSource open, 1194×834,
+`readyState=4`, playing). **Real iPad HEVC playback has not been verified yet**, which
+is why H.264 stays the default; try `--codec auto` on the iPad when convenient, and it
+will fall back to H.264 automatically if MSE rejects HEVC.
 
 ### Auto-fit (any device & rotation)
 
@@ -582,13 +624,19 @@ video dimensions in the dynamic-geometry test (same PID; details in `bench/RESUL
 Test tooling lives in `bench/` (`bench/RESULTS.md` documents commands):
 
 - `scripts/test-config.sh` (+ `scripts/test-config.swift`) — pure-logic tests that
-  compile `Config.swift` + `AccessCodeStore.swift`: **240 checks** covering CLI
+  compile `VideoCodec.swift` + `Config.swift` + `AccessCodeStore.swift` +
+  `VideoEncoder.swift`: **249 checks** covering CLI
   parsing/defaults, `--auto-size` / `--no-auto-size` / explicit-geometry semantics,
   restart-style args, ports, access codes, clamps, the geometry sanitizer (device cases
   + invariant sweep), `fromClient` validation, access-code file persistence/dedup,
   adaptive low-impact/Low Power/thermal fps capping with geometry re-sanitization and
-  toggle semantics, and stream-scale dimensions/bitrate/H.264 budget. No app launch or
-  virtual display needed.
+  toggle semantics, stream-scale dimensions/bitrate/H.264 budget, codec policy and
+  RFC 6381 H.264/HEVC codec strings. No app launch or virtual display needed.
+- `bench/codec-bench.swift` — synthetic H.264 vs HEVC encoder + fMP4 mux benchmark
+  (`bench/results/codec-bench.json`), no virtual display; outputs decodable fMP4s.
+- `bench/codec-fallback-test.mjs` — mock-server + headless Edge test of the WebPage
+  HEVC→H.264 fallback handshake, overlay switching/restoration and the no-fallback
+  error path (`bench/results/v2-codec-fallback.json`).
 - `bench/launch-bench.mjs` — spawns a binary on test ports 18787/18788 and records
   external wall time + log milestones for launch.
 - `bench/ws-bench.mjs` — measures WebSocket handshake and join→init/keyframe latency.
@@ -657,13 +705,18 @@ Host priority tuning: a short single-display profile showed the host app at 0.4�
 CPU during active cursor motion; the v1.2.1 no-periodic-keyframe experiment was later
 reverted in v1.2.3 (2 s keyframes restored for Safari playback stability), and full
 benchmark tables were not rerun to avoid virtual-display churn. Config/sanitizer/
-persistence/adaptive-fps/stream-scale logic: `scripts/test-config.sh` passed all **240
-checks** with no app launch or display creation (including 1366×1024@2 @60 → 1176×882@2
-at full stream vs native 1366×1024@2 at `--stream-scale 0.5`, 1920×1080@2 native at
-0.5 stream, stream bitrate scaling, access-code file persistence, and adaptive
-low-impact cap/re-resolution/restart-args/toggle semantics). Mock page tests still pass
-(code entry 10/10; geometry reporting 11/11). Live menu/Power Mode toggling and scaled
-capture are pending one brief virtual-display test session. Mock page tests (code entry
+persistence/adaptive-fps/stream-scale/codec logic: `scripts/test-config.sh` passed all
+**249 checks** with no app launch or display creation. Mock page tests pass (code entry
+10/10; geometry reporting 11/11; codec fallback 2/2 with zero page errors). A brief
+single-display live check (one virtual display, cleaned up afterward) validated
+`--low-impact --stream-scale 0.5`: log showed `low-impact cap: 30 fps (requested 60) —
+low-impact mode`, hardware encoder `1194x834 @30Hz, target 4 Mb/s`, virtual display
+`2388x1668 @30Hz`, capture `1194x834 @30Hz (stream 0.5× ...)`, first frame
+`1194x834`, warm anchor 8 primed frames/91 KB, and headless Edge decoded
+`videoWidth=1194 videoHeight=834` with `avc1.640020`, readyState 2, playing, zero
+errors. Runtime menu/Low Power notification toggling still needs a real UI/system
+check. Codec benchmark + fallback mock tests pass; real iPad HEVC playback is still
+unverified. Mock page tests (code entry
 10/10, geometry 11/11) validate page JS syntax and behavior but do not exercise real
 iPad MSE decoding; the keyframe/stall-recovery fix needs a live iPad playback check.
 
@@ -677,7 +730,8 @@ Package.swift
 Sources/VirtualDisplayBridge/   ObjC wrapper + private CGVirtualDisplay declarations
 Sources/SecondScreen/
   main.swift                    startup ordering, auto-fit/fps re-exec, notifications, menu bar
-  Config.swift                  CLI parsing, sanitizer, adaptive fps, stream scaling
+  VideoCodec.swift              CodecMode / VideoCodec enums (H.264, HEVC, auto)
+  Config.swift                  CLI parsing, sanitizer, adaptive fps, stream scaling, codec
   AccessCodeStore.swift         saves/reuses the default access code across launches
   GeometryCoordinator.swift     dedupes geometry reports and triggers the re-exec
   Log.swift                     stdout + /tmp/secondscreen.log
