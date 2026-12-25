@@ -177,10 +177,10 @@ await reconfigStep({ phase: 'small-320x240-at-2x', width: 320, height: 240, dpr:
     wantW: 1600, wantH: 1200, aspect: { w: 320, h: 240 } });
 
 // 6) Large Retina tablet 1366x1024 @2 (iPad Pro 12.9"/13") at 60 fps -> downscaled
-//    to 1176x880@2 (2352x1760 backing) to stay inside level-5.1 60 fps macroblocks.
+//    to 1176x882@2 (2352x1764 backing) to stay inside level-5.1 60 fps macroblocks.
 await reconfigStep({ phase: 'fit-1366x1024-at-2x', width: 1366, height: 1024, dpr: 2,
-    orientation: 'landscapePrimary', angle: 90, wantHealth: 'ok 1176x880@2',
-    wantW: 2352, wantH: 1760, aspect: { w: 1366, h: 1024 } });
+    orientation: 'landscapePrimary', angle: 90, wantHealth: 'ok 1176x882@2',
+    wantW: 2352, wantH: 1764, aspect: { w: 1366, h: 1024 } });
 
 // 7) 1x 1920x1080 panel -> 1920x1080@1 (backing 1920x1080), no HiDPI.
 await reconfigStep({ phase: 'fit-1920x1080-at-1x', width: 1920, height: 1080, dpr: 1,

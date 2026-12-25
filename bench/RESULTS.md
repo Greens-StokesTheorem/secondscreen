@@ -145,7 +145,7 @@ the same PID across all re-execs (8026) and zero page errors:
 
 The `1389×842@2` case is uniformly downscaled to 1308×792 logical (2616×1584 backing) by
 the H.264 level-5.1 macroblock budget at 60 fps (16 384 MB/frame), preserving aspect to
-within 0.11%. The large 1366×1024@2 panel at 60 fps sanitizes to 1176×880@2 (2352×1760
+within 0.11%. The large 1366×1024@2 panel at 60 fps sanitizes to 1176×882@2 (2352×1764
 backing; `--fps 30` allows native 1366×1024@2). Testing tiny modes revealed WindowServer
 does not reliably attach virtual displays below roughly 480 pt on the short side / 800 pt
 on the long side (e.g. 640×480, 720×480, 768×576 and 800×300 came up at half size or
@@ -218,6 +218,11 @@ Mac. Full benchmark tables above were not rerun to avoid live virtual-display ch
   (join geometry, resize dedupe, one debounced rotation message, reconnect re-report,
   DPR change, pinned overrides, arbitrary panel rotation, partial override ignored) with
   zero page errors.
+- Config/sanitizer: `scripts/test-config.sh` passes all 174 pure-logic checks (no app
+  launch/display) covering flags, restart args, ports, access codes, sanitizer device
+  cases (including 1366×1024@2 @60 → 1176×882@2, 390×844@2 → 480×1038@2, small-panel
+  floor 320×240@1 → 800×600@1), an invariant sweep (even dims, side ≤4096, H.264
+  level-5.1 macroblock budget, aspect <1%), and `fromClient` validation.
 - Power assertions: verified via `pmset -g assertions` while a viewer is connected.
 
 ## How to reproduce
@@ -225,6 +230,9 @@ Mac. Full benchmark tables above were not rerun to avoid live virtual-display ch
 ```bash
 cd ~/secondscreen
 swift build -c release
+
+# 0. Config/sanitizer pure-logic tests (no app launch / no virtual display)
+scripts/test-config.sh
 
 # 1. Launch timing (no other SecondScreen running; uses ports 18787/18788)
 node bench/launch-bench.mjs .build/release/SecondScreen 7 --json bench/results/v2-launch.json

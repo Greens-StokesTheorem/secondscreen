@@ -32,7 +32,7 @@
         "inputHidden": false,
         "inputValue": "000000",
         "inputMode": "numeric",
-        "hudVisible": true,
+        "hudVisible": false,
         "docTitle": "SecondScreen"
       },
       "joins": [
@@ -101,7 +101,7 @@
         "inputValue": "",
         "inputMode": "numeric",
         "hudVisible": false,
-        "docTitle": "SecondScreen"
+        "docTitle": "MockScreen"
       },
       "join": {
         "conn": 3,

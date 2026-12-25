@@ -263,6 +263,7 @@ enum WebPage {
   }
 
   function showOverlay(title, message, buttonText, hintText) {
+    hideHud();
     codeEntryMode = false;
     codeInput.classList.add('hidden');
     ovTitle.textContent = title;
@@ -713,6 +714,14 @@ enum WebPage {
     event.preventDefault();
     event.stopPropagation();
     if (codeEntryMode) submitCode(); else start();
+  });
+
+  // Explicit Enter/Go handling: some iOS keyboards only fire keydown for the Go key.
+  codeInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      if (codeEntryMode) submitCode(); else start();
+    }
   });
 
   video.addEventListener('click', () => {

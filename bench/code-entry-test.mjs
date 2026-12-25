@@ -226,7 +226,7 @@ await navigate('/');
 {
     const w = await waitFor('initial code prompt', async () => {
         const s = await pageState();
-        return s && !s.overlayHidden && !s.inputHidden && s.button === 'Connect' && s.title === 'SecondScreen'
+        return s && !s.overlayHidden && !s.inputHidden && s.button === 'Connect' && s.title === 'SecondScreen' && !s.hudVisible
             ? { ok: true, s } : { ok: false, s };
     });
     await sleep(350);
@@ -240,7 +240,7 @@ await setInputAndSubmit('000000');
     const w = await waitFor('wrong code error prompt', async () => {
         const s = await pageState();
         return s && s.title === 'Access code required' && s.msg.includes('Invalid access code') &&
-            !s.inputHidden && s.inputValue === '000000' && s.button === 'Connect' && !s.buttonHidden
+            !s.inputHidden && s.inputValue === '000000' && s.button === 'Connect' && !s.buttonHidden && !s.hudVisible
             ? { ok: true, s } : { ok: false, s };
     });
     await sleep(700);

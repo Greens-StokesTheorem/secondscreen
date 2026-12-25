@@ -180,7 +180,7 @@ turns that into a virtual display geometry:
   ≈ 4.2 MP of backing pixels at 60 fps (16 384 macroblocks/frame) and ≈ 8.4 MP at
   30 fps. The aspect ratio is preserved to within rounding (typically < 0.2% error).
 - Examples: iPad Pro 11" 1194×834 @2 → **1194×834 @2** (2388×1668, exact); iPad Pro
-  12.9"/13" 1366×1024 @2 at 60 fps → **1176×880 @2** (2352×1760; use `--fps 30` for
+  12.9"/13" 1366×1024 @2 at 60 fps → **1176×882 @2** (2352×1764; use `--fps 30` for
   native 1366×1024 @2); a 1389×842 @2 panel → **1308×792 @2** (2616×1584, 0.11% aspect
   error); a 1920×1080 @1 panel → **1920×1080 @1**; a 320×240 @1 panel → **800×600 @1**;
   a 320×240 @2 panel → **800×600 @2** (1600×1200 backing).
@@ -411,9 +411,10 @@ Text server→browser: `{"type":"hello",...}`, `{"type":"error","message":…}`,
   alphanumeric codes) and **Connect**, and opens no WebSocket until submitted. Submitting
   validates the code in a single active `join` and starts playback immediately; wrong
   codes keep the prompt up with the message "Invalid access code" and the rejected value
-  selected for quick correction. Existing `?k=` links (and `--no-token` hosts) skip the
-  prompt; a rejected `?k=` code falls back to the same prompt. `?autostart=1` never
-  bypasses a missing code.
+  selected for quick correction. The keyboard Go/Enter key submits, and any overlay
+  (code entry/reconnecting/errors) hides the HUD so it never overlaps the prompt.
+  Existing `?k=` links (and `--no-token` hosts) skip the prompt; a rejected `?k=` code
+  falls back to the same prompt. `?autostart=1` never bypasses a missing code.
 - With a code already available, opens the WebSocket on load and joins **passively**,
   receiving and appending the primed anchor into MSE without starting playback (no
   decode CPU while the overlay is up). The overlay/hint is fully hidden with
@@ -471,6 +472,11 @@ video dimensions in the dynamic-geometry test (same PID; details in `bench/RESUL
 
 Test tooling lives in `bench/` (`bench/RESULTS.md` documents commands):
 
+- `scripts/test-config.sh` (+ `scripts/test-config.swift`) — pure-logic tests that compile
+  only `Config.swift`: 174 checks covering CLI parsing/defaults, `--auto-size` /
+  `--no-auto-size` / explicit-geometry semantics, restart-style args, ports, access
+  codes, clamps, the geometry sanitizer (device cases + invariant sweep) and
+  `fromClient` validation. No app launch or virtual display needed.
 - `bench/launch-bench.mjs` — spawns a binary on test ports 18787/18788 and records
   external wall time + log milestones for launch.
 - `bench/ws-bench.mjs` — measures WebSocket handshake and join→init/keyframe latency.
@@ -533,7 +539,9 @@ geometry message in ~360 ms, reconnect re-report, DPR change, pinned overrides,
 Host priority/keyframe tuning: a short single-display profile showed the host app at
 0.4–3.7% CPU and exactly **1 keyframe** (the warm anchor) during active cursor motion
 (periodic keyframes gone); full benchmark tables were not rerun to avoid virtual-display
-churn.
+churn. Config/sanitizer logic: `scripts/test-config.sh` passed all **174 checks** with
+no app launch or display creation (including the 1366×1024@2 @60 → 1176×882@2 case and
+small-panel/phone upscale cases).
 
 Run host apps with `SECONDSCREEN_NO_UI=1` for headless automation (skips the menu-bar
 item).
@@ -562,6 +570,7 @@ Resources/Info.plist, AppIcon.icns
 bench/                          benchmark scripts, baseline binary, results + RESULTS.md
 scripts/build-app.sh            build + ad-hoc sign dist/SecondScreen.app (--install)
 scripts/make-icon.sh / .swift   regenerate the icon
+scripts/test-config.sh / .swift pure Config parser + geometry sanitizer tests (no display)
 scripts/test-client.mjs, validate.swift, browser-smoke.mjs
 ```
 

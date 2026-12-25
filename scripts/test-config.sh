@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Pure-logic tests for Config parsing and geometry sanitizing.
+# Compiles Config.swift with scripts/test-config.swift only — no app launch, no
+# virtual display, no screen recording permission needed.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+BIN="$(mktemp -t secondscreen-config-tests)"
+trap 'rm -f "$BIN"' EXIT
+
+swiftc -O "$ROOT/Sources/SecondScreen/Config.swift" "$ROOT/scripts/test-config.swift" -o "$BIN"
+"$BIN"
