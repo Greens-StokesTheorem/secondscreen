@@ -1,0 +1,109 @@
+{
+  "mode": "idle",
+  "hostPid": 61241,
+  "seconds": 8,
+  "hostCpu": {
+    "mean": 0.02,
+    "median": 0,
+    "min": 0,
+    "max": 0.3
+  },
+  "hostRssMB": {
+    "mean": 32.7,
+    "median": 32.7,
+    "min": 32.7,
+    "max": 32.7
+  },
+  "samples": [
+    {
+      "t": 0.05,
+      "hostCpu": 0,
+      "hostRssMB": 32.7,
+      "edgeCpu": null
+    },
+    {
+      "t": 0.61,
+      "hostCpu": 0.3,
+      "hostRssMB": 32.7,
+      "edgeCpu": null
+    },
+    {
+      "t": 1.17,
+      "hostCpu": 0,
+      "hostRssMB": 32.7,
+      "edgeCpu": null
+    },
+    {
+      "t": 1.7,
+      "hostCpu": 0,
+      "hostRssMB": 32.7,
+      "edgeCpu": null
+    },
+    {
+      "t": 2.26,
+      "hostCpu": 0,
+      "hostRssMB": 32.7,
+      "edgeCpu": null
+    },
+    {
+      "t": 2.82,
+      "hostCpu": 0,
+      "hostRssMB": 32.7,
+      "edgeCpu": null
+    },
+    {
+      "t": 3.38,
+      "hostCpu": 0,
+      "hostRssMB": 32.7,
+      "edgeCpu": null
+    },
+    {
+      "t": 3.94,
+      "hostCpu": 0,
+      "hostRssMB": 32.7,
+      "edgeCpu": null
+    },
+    {
+      "t": 4.49,
+      "hostCpu": 0,
+      "hostRssMB": 32.7,
+      "edgeCpu": null
+    },
+    {
+      "t": 5.05,
+      "hostCpu": 0,
+      "hostRssMB": 32.7,
+      "edgeCpu": null
+    },
+    {
+      "t": 5.6,
+      "hostCpu": 0,
+      "hostRssMB": 32.7,
+      "edgeCpu": null
+    },
+    {
+      "t": 6.16,
+      "hostCpu": 0,
+      "hostRssMB": 32.7,
+      "edgeCpu": null
+    },
+    {
+      "t": 6.72,
+      "hostCpu": 0,
+      "hostRssMB": 32.7,
+      "edgeCpu": null
+    },
+    {
+      "t": 7.28,
+      "hostCpu": 0,
+      "hostRssMB": 32.7,
+      "edgeCpu": null
+    },
+    {
+      "t": 7.84,
+      "hostCpu": 0,
+      "hostRssMB": 32.7,
+      "edgeCpu": null
+    }
+  ]
+}

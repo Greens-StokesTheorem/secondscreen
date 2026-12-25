@@ -494,6 +494,14 @@ Headless Edge has an idle CPU floor of ~11% on `about:blank`; v1 static streamin
 tree CPU) but uses ~30% fewer frames and 4× less bandwidth than v1, and host CPU is
 still 2.7× lower. See `bench/RESULTS.md` for exact samples and caveats.
 
+A fresh v1.2.3 re-run on 2026-12-25 (while Spotlight `mds_stores` was pegged at ~100% of
+a core) confirmed the steady-state wins still hold: WS join → keyframe **2.05 ms**
+median, tap → first frame **23.4 ms** median, host static CPU **0.03%** mean, active
+motion **426 frames / 1.20 Mb/s / 0 drops**, static traffic **2 frames / 0.00 MB** per
+window + 406 KB anchor. Launch → first frame was 961 ms median under that load vs
+1,679 ms for the old baseline binary re-run under the same load (1.75× faster; original
+idle-Mac v2 was 296 ms). Full table and caveats: `bench/RESULTS.md`.
+
 The launch/tap/CPU numbers above were measured at fixed 1194×834 @2 geometry (benchmark
 URLs pin `gw=1194&gh=834&gdpr=2`). Auto-fit adds no per-frame cost; when a tablet's
 panel differs from the startup geometry, the one-time refit/rebuild + reconnect took

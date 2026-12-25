@@ -1,0 +1,202 @@
+{
+  "externalFirstFrameMs": {
+    "n": 5,
+    "mean": 1930.3,
+    "median": 1679.4,
+    "min": 1322.6,
+    "max": 2738.6
+  },
+  "externalCaptureStartedMs": {
+    "n": 5,
+    "mean": 1920,
+    "median": 1679.4,
+    "min": 1309.2,
+    "max": 2723.1
+  },
+  "healthReadyMs": {
+    "n": 5,
+    "mean": 1269.8,
+    "median": 1039.9,
+    "min": 737.8,
+    "max": 2048.3
+  },
+  "wsPortReadyMs": {
+    "n": 5,
+    "mean": 1269.9,
+    "median": 1040.1,
+    "min": 732.3,
+    "max": 2048.4
+  },
+  "pageFetchMs": {
+    "n": 5,
+    "mean": 6.8,
+    "median": 2.6,
+    "min": 2.5,
+    "max": 17.1
+  },
+  "pageBytes": 20832,
+  "log": {
+    "encoderReady": {
+      "n": 5,
+      "mean": 866.6,
+      "median": 613,
+      "min": 440,
+      "max": 1688
+    },
+    "displayCreated": {
+      "n": 5,
+      "mean": 1063.8,
+      "median": 834,
+      "min": 573,
+      "max": 1909
+    },
+    "urlsPrinted": {
+      "n": 5,
+      "mean": 1470.2,
+      "median": 1224,
+      "min": 959,
+      "max": 2322
+    },
+    "captureStarted": {
+      "n": 5,
+      "mean": 1893.8,
+      "median": 1657,
+      "min": 1289,
+      "max": 2698
+    },
+    "firstCapturedFrame": {
+      "n": 5,
+      "mean": 1905,
+      "median": 1657,
+      "min": 1302,
+      "max": 2719
+    }
+  },
+  "runs": [
+    {
+      "run": 0,
+      "wall": {
+        "health": 1571.785583,
+        "wsTcp": 1577.03475,
+        "captureStarted": 2396.097167,
+        "firstFrame": 2404.595667,
+        "logStart": 34.06716699999998
+      },
+      "timeline": {
+        "start": 0,
+        "encoderReady": 1100,
+        "displayCreated": 1341,
+        "displayMode": 1485,
+        "urlsPrinted": 1762,
+        "captureStarted": 2362,
+        "captureRunning": 2362,
+        "firstCapturedFrame": 2373
+      },
+      "page": {
+        "status": 200,
+        "bytes": 20832,
+        "ms": 2.5428750000000946
+      }
+    },
+    {
+      "run": 1,
+      "wall": {
+        "health": 951.337125,
+        "wsTcp": 951.5107500000004,
+        "captureStarted": 1492.2200000000003,
+        "firstFrame": 1506.0766249999997,
+        "logStart": 47.422250000000076
+      },
+      "timeline": {
+        "start": 0,
+        "encoderReady": 492,
+        "displayCreated": 662,
+        "displayMode": 814,
+        "urlsPrinted": 1084,
+        "captureStarted": 1463,
+        "captureRunning": 1463,
+        "firstCapturedFrame": 1474
+      },
+      "page": {
+        "status": 200,
+        "bytes": 20832,
+        "ms": 17.134291999999732
+      }
+    },
+    {
+      "run": 2,
+      "wall": {
+        "health": 1039.933583,
+        "wsTcp": 1040.103583,
+        "captureStarted": 1679.4067499999992,
+        "firstFrame": 1679.4075409999996,
+        "logStart": 29.864540999999917
+      },
+      "timeline": {
+        "start": 0,
+        "encoderReady": 613,
+        "displayCreated": 834,
+        "displayMode": 950,
+        "urlsPrinted": 1224,
+        "firstCapturedFrame": 1657,
+        "captureStarted": 1657,
+        "captureRunning": 1658
+      },
+      "page": {
+        "status": 200,
+        "bytes": 20832,
+        "ms": 2.560790999999881
+      }
+    },
+    {
+      "run": 3,
+      "wall": {
+        "health": 2048.3041250000006,
+        "wsTcp": 2048.391707999999,
+        "captureStarted": 2723.0812499999993,
+        "firstFrame": 2738.578125,
+        "logStart": 31.366374999999607
+      },
+      "timeline": {
+        "start": 0,
+        "encoderReady": 1688,
+        "displayCreated": 1909,
+        "displayMode": 2021,
+        "urlsPrinted": 2322,
+        "captureStarted": 2698,
+        "captureRunning": 2698,
+        "firstCapturedFrame": 2719
+      },
+      "page": {
+        "status": 200,
+        "bytes": 20832,
+        "ms": 9.191542000000481
+      }
+    },
+    {
+      "run": 4,
+      "wall": {
+        "health": 737.8345000000008,
+        "wsTcp": 732.3052499999994,
+        "captureStarted": 1309.234958000001,
+        "firstFrame": 1322.592541,
+        "logStart": 39.2689160000009
+      },
+      "timeline": {
+        "start": 0,
+        "encoderReady": 440,
+        "displayCreated": 573,
+        "displayMode": 694,
+        "urlsPrinted": 959,
+        "captureStarted": 1289,
+        "captureRunning": 1290,
+        "firstCapturedFrame": 1302
+      },
+      "page": {
+        "status": 200,
+        "bytes": 20832,
+        "ms": 2.616334000000279
+      }
+    }
+  ]
+}

@@ -244,6 +244,44 @@ were addressed:
    loading/syntax and protocol behavior but do not decode video; a live iPad check is
    needed to confirm the freezes are gone.
 
+## Fresh v1.2.3 re-run (2026-12-25 ~17:00, loaded Mac)
+
+Re-ran the same harness against the current v1.2.3 build after auto-fit/orientation,
+saved access codes, QoS/opaque capture, restored 2 s keyframes and stall recovery.
+The original v1/v2 columns above came from an idle Mac; **this run happened while
+`mds_stores` (Spotlight) was pegged at ~92–100% of a core and WindowServer sat at
+23–30% with SecondScreen off** (load average ~2.8–4.7). Re-running the old baseline
+binary under the same load took **1,679.4 ms** median launch → first frame (2.3× its
+original 719.5 ms), confirming the machine itself was much busier. Raw files:
+`bench/results/v1.2.3-*.json`.
+
+| Metric | v1 baseline (original) | v2 pass (original) | v1.2.3 now (loaded) |
+|---|---:|---:|---:|
+| Launch → first frame, wall (median) | 719.5 ms | 295.8 ms | **961.2 ms** (mean 1,150.4) |
+| └ same baseline binary re-run now | — | — | **1,679.4 ms** median (1.75× slower than v1.2.3) |
+| Ports ready, `/healthz` (median) | 385.7 ms | 21.9 ms | **33.0 ms** (WS TCP 34.7; baseline re-run now 1,039.9) |
+| WS join → init+keyframe (median / mean) | 78.1 / 76.5 ms | 2.3 / 2.26 ms | **2.05 / 2.33 ms** |
+| Tap → playing (median) | 75.0 ms | 2.5 ms | **2.6 ms** (mean 6.8; one 17.2 ms outlier) |
+| Tap → first presented frame (median / mean) | 89.1 / — ms | 24.1 / 21.2 ms | **23.4 / 20.0 ms** (anchor preloaded 2/3 runs vs 1/3) |
+| Host CPU idle, mean % of one core | 0.43% | 0.00% | **0.02%** (median 0; one 0.3 sample) |
+| Host CPU static streaming, mean | 6.37% | 0.00% | **0.03%** (median 0) |
+| Host CPU active cursor, mean / median | 6.58% / 7.4% | 2.42% / 2.6% | **3.18% / 3.4%** (min 1.5, max 4.2) |
+| Client Edge tree static CPU, median / mean | 24.9% / 32.43% | 9.9% / 13.08% | **12.3% / 17.78%** (Edge floor now 13.0% / 16.58%) |
+| Host RSS idle / static / active (MB) | 38.2 / 37.3 / 37.3 | 34.3 / 32.3 / 35.5 | **32.7 / 28.1 / 32.7** |
+| Static stream traffic, 10 s window | ~4.5 Mb/s | ~0 (2–3 tiny frames) | **2 frames / 0.00 MB** + 405.7 KB anchor per join |
+| Active motion encoded / 10 s | 598 frames, 4.70 Mb/s | 412 frames, 1.19 Mb/s | **426 frames, 1.20 Mb/s** (42.6 fps, 3 keyframes, 0 drops) |
+| Sparse idle → new buffered media | — | 688 ms | **616 ms** (idle stats latency 57 → 40 ms) |
+| Tap → overlay hidden (median) | 0.8 ms | 0.3 ms | **0.6 ms** |
+
+Takeaways: non-launch latency and steady-state CPU/bandwidth still match v2 within
+noise (WS join 2.05 ms, tap → first frame 23.4 ms, host static 0.03%, active motion
+1.20 Mb/s, zero drops). Launch and port timings are dominated by the current system
+load (old baseline went from 719.5 to 1,679.4 ms; v1.2.3 beats that re-run 1.75× for
+first frame and ~31× for ports). Restored 2 s keyframes added no measurable static
+bandwidth (0.00 MB window) or active-motion regression (1.20 vs 1.19 Mb/s). Client
+static/active CPU now tracks the raised headless Edge idle floor (13.0% vs 11.3%
+median); the client remains decode-bound during motion.
+
 ## Verification checks run after the changes
 
 - `swift scripts/validate.swift` on a recorded live capture: AVFoundation reports

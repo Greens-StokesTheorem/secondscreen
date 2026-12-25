@@ -1,0 +1,139 @@
+{
+  "host": "127.0.0.1",
+  "wsPort": 8788,
+  "iterations": 8,
+  "openMs": {
+    "mean": 12.17,
+    "median": 4.28,
+    "min": 3.45,
+    "max": 67.61
+  },
+  "helloMs": {
+    "mean": 0.9,
+    "median": 0.74,
+    "min": 0.51,
+    "max": 1.65
+  },
+  "initMs": {
+    "mean": 1.47,
+    "median": 1.06,
+    "min": 0.63,
+    "max": 3.77
+  },
+  "firstFrameMs": {
+    "mean": 2.33,
+    "median": 2.05,
+    "min": 1.5,
+    "max": 5.15
+  },
+  "firstKeyMs": {
+    "mean": 2.33,
+    "median": 2.05,
+    "min": 1.5,
+    "max": 5.15
+  },
+  "firstPayloadMs": {
+    "mean": 1.47,
+    "median": 1.06,
+    "min": 0.63,
+    "max": 3.77
+  },
+  "runs": [
+    {
+      "openMs": 67.61000000000001,
+      "helloMs": 1.65,
+      "initMs": 2.1,
+      "firstFrameMs": 2.63,
+      "firstKeyMs": 2.63,
+      "firstBytes": 2.1,
+      "framesBeforeKey": 0,
+      "firstBytesType": 2,
+      "initBytes": 667,
+      "keyFrameBytes": 233913
+    },
+    {
+      "openMs": 4.665416999999934,
+      "helloMs": 1.12,
+      "initMs": 3.77,
+      "firstFrameMs": 5.15,
+      "firstKeyMs": 5.15,
+      "firstBytes": 3.77,
+      "framesBeforeKey": 0,
+      "firstBytesType": 2,
+      "initBytes": 667,
+      "keyFrameBytes": 358402
+    },
+    {
+      "openMs": 5.426250000000209,
+      "helloMs": 0.64,
+      "initMs": 1.13,
+      "firstFrameMs": 2.07,
+      "firstKeyMs": 2.07,
+      "firstBytes": 1.13,
+      "framesBeforeKey": 0,
+      "firstBytesType": 2,
+      "initBytes": 667,
+      "keyFrameBytes": 358401
+    },
+    {
+      "openMs": 4.231667000000016,
+      "helloMs": 0.75,
+      "initMs": 0.99,
+      "firstFrameMs": 2.03,
+      "firstKeyMs": 2.03,
+      "firstBytes": 0.99,
+      "framesBeforeKey": 0,
+      "firstBytesType": 2,
+      "initBytes": 667,
+      "keyFrameBytes": 358402
+    },
+    {
+      "openMs": 4.336375000000089,
+      "helloMs": 0.74,
+      "initMs": 0.91,
+      "firstFrameMs": 1.51,
+      "firstKeyMs": 1.51,
+      "firstBytes": 0.91,
+      "framesBeforeKey": 0,
+      "firstBytesType": 2,
+      "initBytes": 667,
+      "keyFrameBytes": 358401
+    },
+    {
+      "openMs": 3.4502079999997477,
+      "helloMs": 0.51,
+      "initMs": 0.63,
+      "firstFrameMs": 1.52,
+      "firstKeyMs": 1.52,
+      "firstBytes": 0.63,
+      "framesBeforeKey": 0,
+      "firstBytesType": 2,
+      "initBytes": 667,
+      "keyFrameBytes": 358402
+    },
+    {
+      "openMs": 3.7501250000000255,
+      "helloMs": 0.6,
+      "initMs": 0.78,
+      "firstFrameMs": 1.5,
+      "firstKeyMs": 1.5,
+      "firstBytes": 0.78,
+      "framesBeforeKey": 0,
+      "firstBytesType": 2,
+      "initBytes": 667,
+      "keyFrameBytes": 358662
+    },
+    {
+      "openMs": 3.889458000000104,
+      "helloMs": 1.16,
+      "initMs": 1.42,
+      "firstFrameMs": 2.21,
+      "firstKeyMs": 2.21,
+      "firstBytes": 1.42,
+      "framesBeforeKey": 0,
+      "firstBytesType": 2,
+      "initBytes": 667,
+      "keyFrameBytes": 358663
+    }
+  ]
+}

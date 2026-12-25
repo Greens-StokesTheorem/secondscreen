@@ -1,0 +1,36 @@
+connected: {
+  ct: 0.226666,
+  end: 0.283332,
+  ranges: 1,
+  rs: 1,
+  paused: false,
+  hidden: true,
+  stats: 'idle · 0.0 Mb/s · 40 ms'
+}
+idle before: {
+  ct: 0.226666,
+  end: 0.283332,
+  ranges: 1,
+  rs: 1,
+  paused: false,
+  hidden: true,
+  stats: 'idle · 0.0 Mb/s · 40 ms'
+} → idle after 1.5s: {
+  ct: 0.226666,
+  end: 0.283332,
+  ranges: 1,
+  rs: 1,
+  paused: false,
+  hidden: true,
+  stats: 'idle · 0.0 Mb/s · 40 ms'
+} buffered growth 0
+resume: first new buffered media after 616 ms {
+  ct: 0.226666,
+  end: 0.383332,
+  ranges: 1,
+  rs: 1,
+  paused: false,
+  hidden: true,
+  stats: 'idle · 0.0 Mb/s · 40 ms'
+}
+timeline: [{"ms":62,"ct":0.227,"end":0.283,"stats":"idle · 0.0 Mb/s · 40 ms"},{"ms":431,"ct":0.227,"end":0.283,"stats":"idle · 0.0 Mb/s · 40 ms"},{"ms":802,"ct":0.311,"end":0.517,"stats":"idle · 0.0 Mb/s · 40 ms"},{"ms":1177,"ct":0.571,"end":0.783,"stats":"idle · 0.0 Mb/s · 40 ms"},{"ms":1555,"ct":0.805,"end":1.033,"stats":"idle · 0.0 Mb/s · 40 ms"}]
