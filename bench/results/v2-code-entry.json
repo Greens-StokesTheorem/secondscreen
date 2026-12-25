@@ -85,7 +85,40 @@
         },
         "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"
       },
-      "docTitle": "MockScreen"
+      "docTitle": "MockScreen",
+      "saved": "482913"
+    },
+    {
+      "step": "saved-code-auto-prewarms",
+      "ok": true,
+      "state": {
+        "overlayHidden": false,
+        "title": "SecondScreen",
+        "msg": "Tap to connect to your Mac.",
+        "button": "Tap to connect",
+        "buttonHidden": false,
+        "hint": "On iPad: Share → Add to Home Screen for a chrome-free fullscreen.",
+        "inputHidden": true,
+        "inputValue": "",
+        "inputMode": "numeric",
+        "hudVisible": false,
+        "docTitle": "SecondScreen"
+      },
+      "join": {
+        "conn": 3,
+        "type": "join",
+        "code": "482913",
+        "passive": true,
+        "width": 1186,
+        "height": 750,
+        "dpr": 1,
+        "geometry": {
+          "width": 800,
+          "height": 600,
+          "dpr": 1
+        },
+        "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"
+      }
     },
     {
       "step": "token-link-prewarm-and-tap",
@@ -104,7 +137,7 @@
         "docTitle": "MockScreen"
       },
       "join": {
-        "conn": 3,
+        "conn": 4,
         "type": "join",
         "code": "482913",
         "passive": true,
@@ -119,7 +152,7 @@
         "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"
       },
       "activations": [
-        3
+        4
       ]
     },
     {
@@ -139,7 +172,7 @@
         "docTitle": "SecondScreen"
       },
       "join": {
-        "conn": 5,
+        "conn": 6,
         "type": "join",
         "code": "482913",
         "passive": false,
@@ -153,6 +186,24 @@
         },
         "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"
       }
+    },
+    {
+      "step": "stale-saved-code-cleared",
+      "ok": true,
+      "errorState": {
+        "overlayHidden": false,
+        "title": "Access code required",
+        "msg": "Invalid access code. Check the code in the SecondScreen menu on your Mac and try again.",
+        "button": "Connect",
+        "buttonHidden": false,
+        "hint": "Open the SecondScreen menu-bar icon on your Mac to see the current access code.",
+        "inputHidden": false,
+        "inputValue": "000000",
+        "inputMode": "numeric",
+        "hudVisible": false,
+        "docTitle": "SecondScreen"
+      },
+      "savedAfterError": null
     },
     {
       "step": "alphanumeric-code-entry",
@@ -171,7 +222,7 @@
         "docTitle": "SecondScreen"
       },
       "join": {
-        "conn": 6,
+        "conn": 9,
         "type": "join",
         "code": "maple",
         "passive": false,
@@ -203,7 +254,7 @@
         "docTitle": "SecondScreen"
       },
       "join": {
-        "conn": 7,
+        "conn": 10,
         "type": "join",
         "code": "482913",
         "passive": false,
@@ -235,7 +286,7 @@
         "docTitle": "MockScreen"
       },
       "join": {
-        "conn": 8,
+        "conn": 11,
         "type": "join",
         "code": "",
         "passive": true,

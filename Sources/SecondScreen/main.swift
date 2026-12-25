@@ -4,10 +4,23 @@ import Darwin
 import AppKit
 
 let arguments = Array(CommandLine.arguments.dropFirst())
-let config = Config.parse(arguments)
+var config = Config.parse(arguments)
 if config.showHelp {
     print(Config.usage)
     exit(0)
+}
+
+// The default (non-explicit) code is generated once and saved so tablets that
+// remembered it keep working after the Mac app relaunches.
+if config.accessCode != nil && !config.accessCodeIsExplicit {
+    let stored = AccessCodeStore.loadOrCreate(fallback: config.accessCode ?? "")
+    config.accessCode = stored.code
+    if stored.saved {
+        Log.shared.info("saved new default access code for future launches")
+    }
+    if let error = stored.error {
+        Log.shared.warn("could not save default access code: \(error.localizedDescription); using it for this launch only")
+    }
 }
 
 Log.shared.info("SecondScreen starting (pid \(getpid()))")

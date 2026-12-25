@@ -157,8 +157,42 @@ enum WebPage {
   const SCREEN_NAME = __NAME_JSON__;
   const CODE_REQUIRED = __CODE_REQUIRED__;
   const NUMERIC_CODE = __NUMERIC_CODE__;
-  let TOKEN = new URLSearchParams(location.search).get('k') || '';
+  const STORAGE_KEY = 'secondscreen.accessCode';
   const AUTOSTART = new URLSearchParams(location.search).has('autostart');
+
+  // Access codes accepted by the Mac are remembered in this browser so reopening
+  // the bare URL (or reloading the Home Screen page) doesn't ask again while the Mac
+  // keeps the same code. Stale saved codes are cleared on an auth error.
+  function readSavedCode() {
+    try {
+      const value = localStorage.getItem(STORAGE_KEY) || '';
+      return value.length >= 1 && value.length <= 64 ? value.trim() : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function saveCode(code) {
+    if (!CODE_REQUIRED || !code) return;
+    try {
+      if (localStorage.getItem(STORAGE_KEY) !== code) {
+        localStorage.setItem(STORAGE_KEY, code);
+      }
+    } catch (_) {}
+  }
+
+  function clearSavedCode(code) {
+    if (!code) return;
+    try {
+      if (localStorage.getItem(STORAGE_KEY) === code) {
+        localStorage.removeItem(STORAGE_KEY);
+      }
+    } catch (_) {}
+  }
+
+  let TOKEN = (new URLSearchParams(location.search).get('k') || '') ||
+              (CODE_REQUIRED ? readSavedCode() : '');
+  if (!CODE_REQUIRED) TOKEN = '';
 
   const video = document.getElementById('screen');
   const overlay = document.getElementById('overlay');
@@ -201,11 +235,30 @@ enum WebPage {
       dpr = Number(window.devicePixelRatio) || 1;
       const sw = Number(screen.width) || 0;
       const sh = Number(screen.height) || 0;
-      if (sw >= 200 && sh >= 200) {
-        w = sw; h = sh;
+      const vw = Number(window.innerWidth) || 0;
+      const vh = Number(window.innerHeight) || 0;
+      // Some iPad configurations report screen.width/height in the panel's fixed
+      // portrait order even while the tablet is held in landscape (and vice versa).
+      // screen.orientation (with the visible viewport as fallback for older Safari)
+      // decides which way to orient the panel's long/short sides for the display.
+      let landscape;
+      if (screen.orientation && typeof screen.orientation.type === 'string' &&
+          (screen.orientation.type.indexOf('landscape') === 0 ||
+           screen.orientation.type.indexOf('portrait') === 0)) {
+        landscape = screen.orientation.type.indexOf('landscape') === 0;
+      } else if (vw >= 200 && vh >= 200 && Math.abs(vw - vh) >= 80) {
+        landscape = vw > vh;
       } else {
-        w = Math.max(640, Number(window.innerWidth) || 1194);
-        h = Math.max(480, Number(window.innerHeight) || 834);
+        landscape = sw >= sh;
+      }
+      if (sw >= 200 && sh >= 200) {
+        const longSide = Math.max(sw, sh);
+        const shortSide = Math.min(sw, sh);
+        w = landscape ? longSide : shortSide;
+        h = landscape ? shortSide : longSide;
+      } else {
+        w = Math.max(640, vw || 1194);
+        h = Math.max(480, vh || 834);
       }
     }
     dpr = Math.max(0.5, Math.min(4, dpr));
@@ -605,6 +658,7 @@ enum WebPage {
         try { msg = JSON.parse(event.data); } catch (_) { return; }
         if (msg.type === 'hello') {
           document.title = msg.name || SCREEN_NAME;
+          if (TOKEN) saveCode(TOKEN);
         } else if (msg.type === 'error') {
           authFailed = true;
           socketPassive = false;
@@ -612,6 +666,7 @@ enum WebPage {
           macLog('server error: ' + msg.message, 'error');
           const rejected = TOKEN;
           TOKEN = '';
+          clearSavedCode(rejected);
           showCodeEntry('Access code required',
                         (msg.message || 'The Mac refused the connection.') +
                         '. Check the code in the SecondScreen menu on your Mac and try again.',

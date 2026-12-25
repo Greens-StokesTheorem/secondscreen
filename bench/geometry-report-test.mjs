@@ -127,7 +127,8 @@ try {
     async function target() {
         for (let i = 0; i < 100; i++) {
             try {
-                const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json();
+                const r = await fetch(`http://127.0.0.1:${CDP_PORT}/json`, { signal: AbortSignal.timeout(1000) });
+                const list = await r.json();
                 const page = list.find((t) => t.type === 'page');
                 if (page) return page;
             } catch {}
@@ -171,10 +172,10 @@ try {
     await send('Runtime.enable');
     await send('Page.enable');
 
-    async function emulate(width, height, dpr, orientation, angle) {
+    async function emulate(width, height, dpr, orientation, angle, screenDims) {
         await send('Emulation.setDeviceMetricsOverride', {
             width, height, deviceScaleFactor: dpr, mobile: true,
-            screenWidth: width, screenHeight: height,
+            screenWidth: screenDims?.w ?? width, screenHeight: screenDims?.h ?? height,
             screenOrientation: { type: orientation, angle },
         });
     }
@@ -290,6 +291,28 @@ try {
     check('partial-override-is-ignored',
         sameGeom(partial.join.geometry, 1024, 768, 2),
         { joinGeometry: partial.join.geometry });
+
+    // 9) iPad Safari can report screen.width/height in the panel's fixed portrait
+    //    order even when the tablet is held landscape (and vice versa). The page
+    //    must orient the long/short panel sides from the visible viewport.
+    await emulate(1194, 834, 2, 'landscapePrimary', 90, { w: 834, h: 1194 });
+    const rawPortrait = await navigateAndJoin(`/?k=${GOOD_CODE}`);
+    check('raw-portrait-screen-in-landscape-viewport',
+        sameGeom(rawPortrait.join.geometry, 1194, 834, 2),
+        { joinGeometry: rawPortrait.join.geometry, rawScreen: '834x1194', viewport: '1194x834' });
+    await emulate(834, 1194, 2, 'portraitPrimary', 0, { w: 834, h: 1194 });
+    await waitFor('mismatched-screen portrait geometry', async () => {
+        const g = geoms(rawPortrait.conn).at(-1);
+        return sameGeom(g, 834, 1194, 2) ? { ok: true, g } : { ok: false, g };
+    });
+    check('mismatched-screen-follows-viewport-rotation',
+        sameGeom(geoms(rawPortrait.conn).at(-1), 834, 1194, 2),
+        { rotated: geoms(rawPortrait.conn).at(-1) });
+    await emulate(834, 1194, 2, 'portraitPrimary', 0, { w: 1194, h: 834 });
+    const rawLandscape = await navigateAndJoin(`/?k=${GOOD_CODE}`);
+    check('raw-landscape-screen-in-portrait-viewport',
+        sameGeom(rawLandscape.join.geometry, 834, 1194, 2),
+        { joinGeometry: rawLandscape.join.geometry, rawScreen: '1194x834', viewport: '834x1194' });
 
     const ok = stepResults.every((s) => s.ok) && pageErrors.length === 0;
     const results = { ok, steps: stepResults, pageErrors };

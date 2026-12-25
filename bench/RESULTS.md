@@ -158,9 +158,10 @@ they require live virtual-display churn and were paused while the Mac was in use
 Access-code entry is covered separately without any virtual display:
 `bench/code-entry-test.mjs` serves the real `WebPage.swift` template from a mock
 HTTP/WebSocket server and drives headless Edge through bare-URL prompt, wrong-code
-error/retry, correct-code active join, `?k=` passive prewarm + tap, stale `?k=` fallback,
+error/retry, correct-code active join + save, saved-code auto-prewarm on the bare URL,
+`?k=` passive prewarm + tap, stale `?k=` fallback, stale saved-code clearing,
 alphanumeric code entry, `?autostart=1` not bypassing a missing code, and `--no-token`
-skipping the prompt (`bench/results/v2-code-entry.json`, all 8 steps passed, zero page
+skipping the prompt (`bench/results/v2-code-entry.json`, all 10 steps passed, zero page
 errors).
 
 The page-side half of auto-fit is likewise tested without a virtual display by
@@ -168,9 +169,28 @@ The page-side half of auto-fit is likewise tested without a virtual display by
 1194×834@2, unchanged resize events are ignored, rotation sends exactly one debounced
 `geometry` message in ~360 ms, reconnect re-reports the rotated geometry, a DPR change
 reports the new ratio on resize, `?gw=&gh=&gdpr=` overrides pin geometry across rotation,
-an arbitrary 1389×842@2 panel reports its own geometry and rotates to 842×1389@2, and a
-partial override is ignored (`bench/results/v2-geometry-report.json`, all 8 steps
+an arbitrary 1389×842@2 panel reports its own geometry and rotates to 842×1389@2, a
+partial override is ignored, and fixed-portrait raw `screen.width/height` reports in a
+landscape viewport (and fixed-landscape reports in a portrait viewport) are normalized
+to the actual orientation (`bench/results/v2-geometry-report.json`, all 11 steps
 passed, zero page errors).
+
+## Access persistence + orientation normalization (v1.2.2)
+
+- **Mac side:** a default (non-explicit) access code is generated once and saved to
+  `~/Library/Application Support/SecondScreen/access-code.txt` (mode 0600) instead of
+  changing every launch; `--access-code` remains a per-launch override, `--no-token`
+  disables auth. `AccessCodeStore` trims/validates the file and replaces invalid content.
+- **Browser side:** accepted codes are stored in `localStorage`
+  (`secondscreen.accessCode`) and reused on the next visit; opening the bare URL then
+  goes straight to passive prewarm + **Tap to connect**. Auth errors clear only the
+  rejected code, prefill/select it in the prompt, and hide the HUD.
+- **iPad orientation:** `currentGeometry()` uses `screen.orientation` (fallback: visible
+  viewport orientation) to decide whether to orient the panel's long/short sides as
+  landscape or portrait. Some iPad configurations report `screen.width/height` in fixed
+  portrait order even when held landscape; this prevented the host from permanently
+  fitting the virtual display as vertical. Verified in both mismatch directions via CDP
+  emulation in `geometry-report-test.mjs` (no virtual display).
 
 ## Host responsiveness tuning (v1.2.1)
 
@@ -212,17 +232,19 @@ Mac. Full benchmark tables above were not rerun to avoid live virtual-display ch
   time advances again.
 - Auth & code entry: HTTP `/` serves the viewer page without `?k=` (the page asks for
   the code); WebSocket bad-code still returns "Invalid access code" and closes;
-  `bench/code-entry-test.mjs` passes all 8 prompt/retry/legacy-link/no-token checks with
-  zero page errors.
-- Geometry reporting: `bench/geometry-report-test.mjs` passes all 8 CDP emulation checks
+  `bench/code-entry-test.mjs` passes all 10 checks (including saved code auto-prewarm
+  and stale saved-code clearing) with zero page errors.
+- Geometry reporting: `bench/geometry-report-test.mjs` passes all 11 CDP emulation checks
   (join geometry, resize dedupe, one debounced rotation message, reconnect re-report,
-  DPR change, pinned overrides, arbitrary panel rotation, partial override ignored) with
-  zero page errors.
-- Config/sanitizer: `scripts/test-config.sh` passes all 174 pure-logic checks (no app
-  launch/display) covering flags, restart args, ports, access codes, sanitizer device
-  cases (including 1366×1024@2 @60 → 1176×882@2, 390×844@2 → 480×1038@2, small-panel
-  floor 320×240@1 → 800×600@1), an invariant sweep (even dims, side ≤4096, H.264
-  level-5.1 macroblock budget, aspect <1%), and `fromClient` validation.
+  DPR change, pinned overrides, arbitrary panel rotation, partial override ignored, and
+  raw portrait/landscape screen-order mismatches in both directions) with zero page
+  errors.
+- Config/sanitizer/persistence: `scripts/test-config.sh` passes all 182 pure-logic checks
+  (no app launch/display) covering flags, restart args, ports, access codes, sanitizer
+  device cases (including 1366×1024@2 @60 → 1176×882@2, 390×844@2 → 480×1038@2,
+  small-panel floor 320×240@1 → 800×600@1), an invariant sweep (even dims, side ≤4096,
+  H.264 level-5.1 macroblock budget, aspect <1%), `fromClient` validation, and
+  `AccessCodeStore` save/reuse/trim/invalid-replace/0600/write-failure behavior.
 - Power assertions: verified via `pmset -g assertions` while a viewer is connected.
 
 ## How to reproduce

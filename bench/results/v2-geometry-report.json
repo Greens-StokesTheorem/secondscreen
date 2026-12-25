@@ -19,7 +19,7 @@
     {
       "step": "rotation-sends-one-debounced-geometry",
       "ok": true,
-      "rotateMs": 363,
+      "rotateMs": 362,
       "count": 1,
       "geometry": {
         "width": 834,
@@ -80,6 +80,37 @@
         "height": 768,
         "dpr": 2
       }
+    },
+    {
+      "step": "raw-portrait-screen-in-landscape-viewport",
+      "ok": true,
+      "joinGeometry": {
+        "width": 1194,
+        "height": 834,
+        "dpr": 2
+      },
+      "rawScreen": "834x1194",
+      "viewport": "1194x834"
+    },
+    {
+      "step": "mismatched-screen-follows-viewport-rotation",
+      "ok": true,
+      "rotated": {
+        "width": 834,
+        "height": 1194,
+        "dpr": 2
+      }
+    },
+    {
+      "step": "raw-landscape-screen-in-portrait-viewport",
+      "ok": true,
+      "joinGeometry": {
+        "width": 834,
+        "height": 1194,
+        "dpr": 2
+      },
+      "rawScreen": "1194x834",
+      "viewport": "834x1194"
     }
   ],
   "pageErrors": []

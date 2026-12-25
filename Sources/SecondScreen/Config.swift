@@ -25,6 +25,9 @@ struct Config {
     var displayName = "SecondScreen"
     /// nil disables the access check (--no-token). Empty never occurs otherwise.
     var accessCode: String?
+    /// True when --access-code was supplied on the command line (one-run override;
+    /// the default code is loaded from / saved to AccessCodeStore instead).
+    var accessCodeIsExplicit = false
     var arrangeRightOfMain = true
     var showsCursor = true
     /// Adopt the tablet's reported panel size/aspect when a sole viewer connects
@@ -55,7 +58,9 @@ struct Config {
     NETWORK
       --http-port <port>   HTTP viewer port (default 8787)
       --ws-port <port>     WebSocket stream port (default http-port + 1)
-      --access-code <code> Require this code (typed on the page, or ?k=code); default random 6 digits
+      --access-code <code> Require this code (typed on the page, or ?k=code) for this
+                           launch; default is a saved random 6-digit code kept
+                           across launches in Application Support/SecondScreen
       --no-token           Disable the access code (not recommended on shared Wi-Fi)
 
     MISC
@@ -117,7 +122,7 @@ struct Config {
             case "--name":
                 if let v = next(arg) { config.displayName = v }
             case "--access-code":
-                if let v = next(arg) { config.accessCode = v; explicitCode = true }
+                if let v = next(arg) { config.accessCode = v; explicitCode = true; config.accessCodeIsExplicit = true }
             case "--no-token":
                 noToken = true
             case "--no-arrange":

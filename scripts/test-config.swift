@@ -195,7 +195,10 @@ struct ConfigTests {
         expect(samePorts.httpPort == 9000 && samePorts.wsPort == 9001, "equal ports fall back to +1")
 
         // Access codes.
-        expect(Config.parse(["--access-code", "maple"]).accessCode == "maple", "--access-code preserved")
+        expect(!defaults.accessCodeIsExplicit, "default access code is not an explicit override")
+        let explicitCode = Config.parse(["--access-code", "maple"])
+        expect(explicitCode.accessCode == "maple" && explicitCode.accessCodeIsExplicit,
+               "--access-code preserved and marked explicit")
         expect(Config.parse(["--no-token"]).accessCode == nil, "--no-token disables access code")
         expect(Config.parse(["--no-token", "--access-code", "123456"]).accessCode == nil, "--no-token wins")
         let shortCode = Config.parse(["--access-code", "abc"])
@@ -214,6 +217,39 @@ struct ConfigTests {
         expect(Config.parse(["--help"]).showHelp, "--help shows help")
         expect(Config.parse(["--bogus"]).showHelp, "unknown option shows help")
         expect(Config.parse(["--width", "abc"]).pointWidth == 1194, "non-numeric width keeps default")
+
+        // MARK: AccessCodeStore persistence (file-backed, no app launch)
+
+        expect(AccessCodeStore.isValid("123456") && AccessCodeStore.isValid("maple") &&
+               !AccessCodeStore.isValid("abc") && !AccessCodeStore.isValid("12 34") &&
+               !AccessCodeStore.isValid("") && !AccessCodeStore.isValid(String(repeating: "a", count: 65)),
+               "AccessCodeStore validity rules")
+
+        let tmpRoot = FileManager.default.temporaryDirectory
+            .appendingPathComponent("secondscreen-code-tests-\(UUID().uuidString)", isDirectory: true)
+        let codeURL = tmpRoot.appendingPathComponent("nested/access-code.txt")
+        let firstStore = AccessCodeStore.loadOrCreate(fallback: "123456", url: codeURL)
+        expect(firstStore.code == "123456" && firstStore.saved && firstStore.error == nil,
+               "saved code created on first run", "\(firstStore)")
+        let perms = ((try? FileManager.default.attributesOfItem(atPath: codeURL.path))?[.posixPermissions] as? NSNumber)?.intValue ?? 0
+        expect(perms & 0o777 == 0o600, "access-code file is 0600", String(perms, radix: 8))
+        let secondStore = AccessCodeStore.loadOrCreate(fallback: "999999", url: codeURL)
+        expect(secondStore.code == "123456" && !secondStore.saved && secondStore.error == nil,
+               "existing saved code reused across launches", "\(secondStore)")
+        try? "  maple \n".write(to: codeURL, atomically: true, encoding: .utf8)
+        let trimmedStore = AccessCodeStore.loadOrCreate(fallback: "999999", url: codeURL)
+        expect(trimmedStore.code == "maple" && !trimmedStore.saved && trimmedStore.error == nil,
+               "saved code whitespace trimmed", "\(trimmedStore)")
+        try? "abc\n".write(to: codeURL, atomically: true, encoding: .utf8)
+        let replacedStore = AccessCodeStore.loadOrCreate(fallback: "654321", url: codeURL)
+        expect(replacedStore.code == "654321" && replacedStore.saved && replacedStore.error == nil,
+               "invalid saved code replaced with fallback", "\(replacedStore)")
+        let dirURL = tmpRoot.appendingPathComponent("dir-as-file", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dirURL, withIntermediateDirectories: true)
+        let failedStore = AccessCodeStore.loadOrCreate(fallback: "777777", url: dirURL)
+        expect(failedStore.code == "777777" && !failedStore.saved && failedStore.error != nil,
+               "unwritable store falls back without failing", "\(failedStore)")
+        try? FileManager.default.removeItem(at: tmpRoot)
 
         print("config tests: \(passed) passed, \(failed) failed")
         exit(failed == 0 ? 0 : 1)

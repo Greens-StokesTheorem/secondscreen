@@ -66,10 +66,12 @@ The page asks for the code on first open; old ?k=… links still work too.
 On the tablet just open **`http://192.168.1.50:8787/`** (or the Tailscale address
 `http://100.64.0.10:8787/`) — no query string or link copying needed. The page asks
 for the access code shown in the Mac's menu bar / banner; type it and press
-**Connect**. The `?k=…` links still work too: they skip the prompt and prewarm behind a
-**Tap to connect** overlay. If the Mac restarts with a new random code (or an old
-bookmarked link has a stale code), the page automatically falls back to the code prompt
-so you can just type the new code.
+**Connect**. The accepted code is remembered in that browser, and the Mac's default code
+is generated once and saved, so later visits just show the **Tap to connect** overlay
+while the stream prewarms — no retyping. The `?k=…` links still work too: they skip
+the prompt. If the Mac was launched with a different explicit code (or an old bookmarked
+link has a stale code), the page clears the stale code and falls back to the code prompt
+so you can type the current one.
 
 On the first connection the host **auto-fits** the virtual display to the tablet's
 reported panel size and pixel ratio (see [Auto-fit](#auto-fit-any-device--rotation)); if
@@ -78,7 +80,7 @@ that differs from the startup geometry the host rebuilds itself at the matching 
 **Connect** starts streaming right away; with a `?k=` link the cached desktop frame
 preloads behind the overlay and tapping hides the overlay immediately and resumes live
 updates. On iPad, *Share → Add to Home Screen* is recommended for a chrome-free
-fullscreen window (you can use the bare URL there; it will ask for the code when opened).
+fullscreen window (use the bare URL there; it asks for the code once, then remembers it).
 Tap the screen for a small HUD (idle/fps · Mb/s · lag + **Fullscreen**).
 
 ### Build the .app (menu-bar app, no terminal needed)
@@ -137,7 +139,8 @@ capture supervisor picks it up automatically.
 --no-cursor           Hide the pointer in the stream
 --http-port <port>    HTTP viewer port (default 8787)
 --ws-port <port>      WebSocket port (default http-port + 1)
---access-code <code>  Fixed access code typed on the page (or ?k=code); default random 6 digits
+--access-code <code>  Fixed code typed on the page (or ?k=code) for this launch; default is a
+                      saved random 6-digit code reused across launches
 --no-token            Disable the access code (trusted network only)
 --verbose             Extra diagnostics (pipeline/session logs)
 --help                Show help
@@ -179,6 +182,11 @@ turns that into a virtual display geometry:
   and a macroblock budget within **H.264 level 5.1** at the configured `--fps`:
   ≈ 4.2 MP of backing pixels at 60 fps (16 384 macroblocks/frame) and ≈ 8.4 MP at
   30 fps. The aspect ratio is preserved to within rounding (typically < 0.2% error).
+- **Orientation:** `screen.orientation` (falling back to the visible viewport's
+  width/height for older Safari) decides which way round the panel's long/short sides
+  go. Some iPad configurations report `screen.width/height` in fixed portrait order
+  even while held in landscape (and vice versa); the page normalizes that so the host
+  never lays the virtual display out sideways by mistake.
 - Examples: iPad Pro 11" 1194×834 @2 → **1194×834 @2** (2388×1668, exact); iPad Pro
   12.9"/13" 1366×1024 @2 at 60 fps → **1176×882 @2** (2352×1764; use `--fps 30` for
   native 1366×1024 @2); a 1389×842 @2 panel → **1308×792 @2** (2616×1584, 0.11% aspect
@@ -240,13 +248,20 @@ letterboxed with `object-fit: contain` if the viewport does not match exactly.
 - This is plain HTTP, not HTTPS. **On LAN/Wi-Fi the traffic is not encrypted** and, if
   you use a `?k=` link, the access code is in the URL. Use it on networks you trust;
   over untrusted networks use Tailscale (which encrypts the link) or don't use it.
-- The default access code is random per launch and required by the WebSocket `join`
-  (both passive and active) whenever `--access-code` is in effect. The HTTP page itself
-  can be opened at the bare URL (it contains no display content); it prompts for the
-  code and the stream stays blocked until the WebSocket join authenticates. It is not
-  strong authentication over plain HTTP.
-- Use `--access-code <code>` for a memorable fixed code, or `--no-token` only on a
-  network you trust (with `--no-token`, the bare URL connects without asking for a code).
+- The default access code is a random 6-digit code generated on first run and saved in
+  `~/Library/Application Support/SecondScreen/access-code.txt` (mode 0600) so it stays
+  the same across relaunches. It is required by the WebSocket `join` (both passive and
+  active) whenever `--access-code` is in effect. The HTTP page itself can be opened at
+  the bare URL (it contains no display content); it prompts for the code and the stream
+  stays blocked until the WebSocket join authenticates. It is not strong authentication
+  over plain HTTP.
+- The browser remembers an accepted code in its `localStorage` for that origin and
+  clears it automatically when the Mac rejects it. On a shared tablet, clear the site
+  data (or use a private tab) to forget it.
+- Use `--access-code <code>` for a memorable fixed code for that launch, or `--no-token`
+  only on a network you trust (with `--no-token`, the bare URL connects without asking
+  for a code). To rotate the saved default, delete the `access-code.txt` file above and
+  relaunch.
 - The server exposes your virtual display's content to anyone who has the URL/code.
 
 ## Using it
@@ -270,8 +285,10 @@ letterboxed with `object-fit: contain` if the viewport does not match exactly.
      `?k=` link falls back to the same prompt.
    - If the stream is idle only a small heartbeat P-frame is sent every 5 s; when
      anything changes on the Mac, a frame is encoded and delivered right away.
-   - The page reconnects automatically after Wi-Fi blips, sleep, or switching apps
-     (keeping the code for reconnects in that visit).
+   - The accepted code is saved in the browser, so reopening the bare URL or the Home
+     Screen page prewarms behind **Tap to connect** without asking again while the Mac
+     keeps that code. A wrong/stale code is cleared and prompts for the new one.
+   - The page reconnects automatically after Wi-Fi blips, sleep, or switching apps.
    - Tap the video for the HUD and **Fullscreen**; or use *Add to Home Screen* for a
      chrome-free fullscreen window (status bar style is configured).
 4. Set **Settings → Display & Brightness → Auto-Lock → Never** (or use Guided Access)
@@ -413,15 +430,21 @@ Text server→browser: `{"type":"hello",...}`, `{"type":"error","message":…}`,
   codes keep the prompt up with the message "Invalid access code" and the rejected value
   selected for quick correction. The keyboard Go/Enter key submits, and any overlay
   (code entry/reconnecting/errors) hides the HUD so it never overlaps the prompt.
-  Existing `?k=` links (and `--no-token` hosts) skip the prompt; a rejected `?k=` code
-  falls back to the same prompt. `?autostart=1` never bypasses a missing code.
+  Accepted codes are stored in `localStorage` (`secondscreen.accessCode`) and loaded on
+  the next visit, so the bare URL goes straight to passive prewarm + **Tap to connect**
+  without prompting; an auth error clears only the rejected saved code and shows the
+  prompt with it pre-selected. Existing `?k=` links (and `--no-token` hosts) skip the
+  prompt; a rejected `?k=` code falls back to the same prompt. `?autostart=1` never
+  bypasses a missing code.
 - With a code already available, opens the WebSocket on load and joins **passively**,
   receiving and appending the primed anchor into MSE without starting playback (no
   decode CPU while the overlay is up). The overlay/hint is fully hidden with
   `display:none` when dismissed.
 - Panel geometry: `currentGeometry()` reads `screen.width`/`screen.height` and
-  `window.devicePixelRatio` (with optional `?gw=&gh=&gdpr=` test overrides), sends it in
-  `join`, and sends debounced `geometry` messages on `orientationchange` / `resize` /
+  `window.devicePixelRatio` (with optional `?gw=&gh=&gdpr=` test overrides), orients the
+  long/short panel sides from `screen.orientation` (fallback: viewport orientation) so
+  fixed-portrait iPad `screen` reports are corrected, sends it in `join`, and sends
+  debounced `geometry` messages on `orientationchange` / `resize` /
   `screen.orientation` changes only when the computed geometry key actually changes
   (toolbar-only resizes don't trigger a refit). On close the key resets so the next
   join always reports fresh geometry.
@@ -496,15 +519,17 @@ Test tooling lives in `bench/` (`bench/RESULTS.md` documents commands):
   host started with `--no-auto-size` (step 8 in `bench/RESULTS.md`).
 - `bench/code-entry-test.mjs` — no virtual display needed: serves the real WebPage
   template from a mock HTTP/WebSocket server and drives headless Edge to verify bare-URL
-  code prompt, wrong-code error/retry, correct-code active start, `?k=` passive prewarm
-  + tap, stale `?k=` fallback, alphanumeric codes, `?autostart=1` not bypassing a code,
+  code prompt, wrong-code error/retry, correct-code active start + save, saved-code
+  auto-prewarm on the bare URL, `?k=` passive prewarm + tap, stale `?k=` fallback,
+  stale saved-code clearing, alphanumeric codes, `?autostart=1` not bypassing a code,
   and `--no-token` skipping the prompt (`bench/results/v2-code-entry.json`).
 - `bench/geometry-report-test.mjs` — no virtual display needed: same mock-server setup
   verifies the page's geometry messages side of auto-fit — join geometry from
   `screen.width/height × devicePixelRatio`, unchanged resize ignored, rotation sends one
   debounced `geometry` message, reconnect re-reports current geometry, DPR change on
-  resize, URL `gw/gh/gdpr` overrides pinning geometry, and partial overrides ignored
-  (`bench/results/v2-geometry-report.json`).
+  resize, URL `gw/gh/gdpr` overrides pinning geometry, partial overrides ignored, and
+  fixed-portrait/fixed-landscape raw `screen.width/height` reports corrected from the
+  viewport/orientation in both directions (`bench/results/v2-geometry-report.json`).
 - `bench/legacy-client-test.mjs` — serves the **v1 page** from the baseline binary
   against the new server to verify backward compatibility (set `LEGACY_WS_PORT=18788`
   to target a test host on 18787/18788; the v1 page sends no geometry).
@@ -528,20 +553,24 @@ short-side ≥ 480 pt / long-side ≥ 800 pt floor (probed after WindowServer mi
 640×480 and similar tiny modes); the extended small-panel/large-panel auto-fit rerun is
 pending because it requires live virtual-display churn.
 
-Access-code entry: `bench/code-entry-test.mjs` passed all 8 steps (bare URL prompt with
-no WebSocket opened, wrong code error + prompt retained without reconnect, correct code
-active join + start, `?k=` passive prewarm + tap activation, stale `?k=` fallback, alpha
-code entry, `?autostart=1` not bypassing the code, and `--no-token` skipping the prompt)
+Access-code entry: `bench/code-entry-test.mjs` passed all **10 steps** (bare URL prompt
+with no WebSocket opened, wrong code error + prompt retained without reconnect, correct
+code active join + start + save, saved-code auto-prewarm on the bare URL, `?k=` passive
+prewarm + tap activation, stale `?k=` fallback, stale saved-code clearing, alpha code
+entry, `?autostart=1` not bypassing the code, and `--no-token` skipping the prompt)
 with zero page errors. Geometry reporting: `bench/geometry-report-test.mjs` passed all
-8 steps (join geometry 1194×834@2, unchanged resize ignored, rotation → one debounced
-geometry message in ~360 ms, reconnect re-report, DPR change, pinned overrides,
-1389×842@2 → 842×1389@2 rotation, partial override ignored) with zero page errors.
+**11 steps** (join geometry 1194×834@2, unchanged resize ignored, rotation → one
+debounced geometry message in ~360 ms, reconnect re-report, DPR change, pinned
+overrides, 1389×842@2 → 842×1389@2 rotation, partial override ignored, and raw
+fixed-portrait/fixed-landscape screen reports corrected from viewport orientation in
+both directions) with zero page errors.
 Host priority/keyframe tuning: a short single-display profile showed the host app at
 0.4–3.7% CPU and exactly **1 keyframe** (the warm anchor) during active cursor motion
 (periodic keyframes gone); full benchmark tables were not rerun to avoid virtual-display
-churn. Config/sanitizer logic: `scripts/test-config.sh` passed all **174 checks** with
-no app launch or display creation (including the 1366×1024@2 @60 → 1176×882@2 case and
-small-panel/phone upscale cases).
+churn. Config/sanitizer/persistence logic: `scripts/test-config.sh` passed all **182
+checks** with no app launch or display creation (including the 1366×1024@2 @60 →
+1176×882@2 case, small-panel/phone upscale cases, and access-code file persistence,
+trimming, validation, 0600 permissions and write-failure fallback).
 
 Run host apps with `SECONDSCREEN_NO_UI=1` for headless automation (skips the menu-bar
 item).
@@ -554,6 +583,7 @@ Sources/VirtualDisplayBridge/   ObjC wrapper + private CGVirtualDisplay declarat
 Sources/SecondScreen/
   main.swift                    startup ordering, wiring, auto-fit re-exec, signals, menu bar
   Config.swift                  CLI parsing, defaults, geometry sanitizer / client fit
+  AccessCodeStore.swift         saves/reuses the default access code across launches
   GeometryCoordinator.swift     dedupes geometry reports and triggers the re-exec
   Log.swift                     stdout + /tmp/secondscreen.log
   VirtualDisplay.swift          creation, HiDPI/mode check, un-mirroring, arrangement
@@ -564,7 +594,7 @@ Sources/SecondScreen/
   StreamHub.swift               HTTP + WebSocket, passive/active clients, cache, code auth
   PowerAssertion.swift          keeps display/system awake while viewers are active
   NetInfo.swift                 IPv4 discovery, labels, parallel reachability probe
-  WebPage.swift                 inline viewer (code entry, passive preload, MSE, tune, HUD)
+  WebPage.swift                 inline viewer (saved code entry, geometry, passive preload, MSE, tune, HUD)
   MenuBarController.swift       status item menu + UIRelay
 Resources/Info.plist, AppIcon.icns
 bench/                          benchmark scripts, baseline binary, results + RESULTS.md

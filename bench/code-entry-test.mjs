@@ -127,11 +127,18 @@ const edge = spawn(EDGE, [
     '--window-size=1194,834', '--hide-scrollbars', '--mute-audio', '--disable-background-timer-throttling',
     'about:blank',
 ], { stdio: ['ignore', 'ignore', 'ignore'] });
+process.on('exit', () => {
+    try { edge.kill('SIGKILL'); } catch {}
+    try { httpServer.close(); } catch {}
+    try { wsServer.close(); } catch {}
+    for (const c of connections) { try { c.socket.destroy(); } catch {} }
+});
 
 async function target() {
     for (let i = 0; i < 100; i++) {
         try {
-            const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json`)).json();
+            const r = await fetch(`http://127.0.0.1:${CDP_PORT}/json`, { signal: AbortSignal.timeout(1000) });
+            const list = await r.json();
             const page = list.find((t) => t.type === 'page');
             if (page) return page;
         } catch {}
@@ -249,7 +256,7 @@ await setInputAndSubmit('000000');
         j.length === 1 && j[0].code === '000000' && j[0].passive === false && connections.length === 1);
 }
 
-// 3) Correct code from the prompt: active join, overlay hides, HUD shows.
+// 3) Correct code from the prompt: active join, overlay hides, HUD shows, saved.
 await setInputAndSubmit('482913');
 {
     const w = await waitFor('correct code joins actively', async () => {
@@ -259,14 +266,33 @@ await setInputAndSubmit('482913');
         return last && last.code === '482913' && last.passive === false && s && s.overlayHidden && s.hudVisible && s.docTitle === 'MockScreen'
             ? { ok: true, s, last } : { ok: false, s, last };
     });
-    record('correct-code-joins-and-starts', { state: w.s, join: w.last, docTitle: w.s.docTitle },
-        w.s.hudVisible && w.s.overlayHidden && w.s.docTitle === 'MockScreen');
+    const saved = await evalJs(`localStorage.getItem('secondscreen.accessCode')`);
+    if (saved !== '482913') throw new Error('wrong code was saved? ' + saved);
+    record('correct-code-joins-and-starts', { state: w.s, join: w.last, docTitle: w.s.docTitle, saved },
+        w.s.hudVisible && w.s.overlayHidden && w.s.docTitle === 'MockScreen' && saved === '482913');
 }
 
-// 4) Existing ?k= link: passive prewarm (no code prompt), tap activates.
-await navigate('/?k=482913');
+// 4) Reopening the bare URL uses the saved code: passive prewarm, no prompt.
 {
     const before = connections.length;
+    await navigate('/');
+    const w = await waitFor('saved code auto-joins passively', async () => {
+        const s = await pageState();
+        const mine = connections.slice(before).flatMap((c) => c.messages.filter((m) => m.type === 'join').map((m) => ({ conn: c.id, ...m })));
+        const j = mine[0];
+        return j && j.code === '482913' && j.passive === true && s && !s.overlayHidden && s.inputHidden &&
+            s.button === 'Tap to connect' && !s.buttonHidden && !s.hudVisible
+            ? { ok: true, s, j } : { ok: false, s, j };
+    });
+    record('saved-code-auto-prewarms', { state: w.s, join: w.j },
+        w.j.code === '482913' && w.j.passive === true && w.s.inputHidden && w.s.button === 'Tap to connect');
+}
+
+// 5) Existing ?k= link: passive prewarm (no code prompt), tap activates.
+const beforeTokenLink = connections.length;
+await navigate('/?k=482913');
+{
+    const before = beforeTokenLink;
     const w = await waitFor('token link passive prewarm', async () => {
         const s = await pageState();
         const mine = connections.slice(before).flatMap((c) => c.messages.filter((m) => m.type === 'join').map((m) => ({ conn: c.id, ...m })));
@@ -304,7 +330,32 @@ await navigate('/?k=000000');
         active.s.overlayHidden && active.last.code === '482913');
 }
 
-// 6) Alphanumeric access code: full keyboard input mode and code acceptance.
+// 6b) A stale *saved* code is also rejected back to the prompt and cleared.
+{
+    await evalJs(`localStorage.setItem('secondscreen.accessCode', '000000')`);
+    const before = connections.length;
+    await navigate('/');
+    const w = await waitFor('stale saved code prompts', async () => {
+        const s = await pageState();
+        const mine = connections.slice(before).flatMap((c) => c.messages.filter((m) => m.type === 'join').map((m) => ({ conn: c.id, ...m })));
+        const j = mine[0];
+        return j && j.code === '000000' && s && s.title === 'Access code required' && !s.inputHidden &&
+            s.inputValue === '000000' && !s.hudVisible ? { ok: true, s, j } : { ok: false, s, j };
+    });
+    const savedAfterError = await evalJs(`localStorage.getItem('secondscreen.accessCode')`);
+    await setInputAndSubmit('482913');
+    await waitFor('new code after stale saved code', async () => {
+        const s = await pageState();
+        const last = joins().at(-1);
+        return last && last.code === '482913' && last.passive === false && s && s.overlayHidden && s.hudVisible
+            ? { ok: true, s, last } : { ok: false, s, last };
+    });
+    record('stale-saved-code-cleared', { errorState: w.s, savedAfterError },
+        savedAfterError === null && w.s.title === 'Access code required');
+}
+
+// 7) Alphanumeric access code: full keyboard input mode and code acceptance.
+await evalJs(`localStorage.clear()`);
 await navigate('/alpha');
 {
     const w = await waitFor('alpha code prompt', async () => {
@@ -322,7 +373,8 @@ await navigate('/alpha');
     record('alphanumeric-code-entry', { state: w.s, join: active.last }, active.s.overlayHidden);
 }
 
-// 7) ?autostart=1 must not bypass a missing code; submitting still starts actively.
+// 8) ?autostart=1 must not bypass a missing code; submitting still starts actively.
+await evalJs(`localStorage.clear()`);
 await navigate('/?autostart=1');
 {
     const before = connections.length;
@@ -343,7 +395,7 @@ await navigate('/?autostart=1');
         connections.length > before && active.s.overlayHidden);
 }
 
-// 8) --no-token host: no code prompt; passive prewarm with an empty code as before.
+// 9) --no-token host: no code prompt; passive prewarm with an empty code as before.
 await navigate('/notoken');
 {
     const before = connections.length;

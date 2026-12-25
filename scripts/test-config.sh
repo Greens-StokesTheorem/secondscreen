@@ -8,5 +8,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BIN="$(mktemp -t secondscreen-config-tests)"
 trap 'rm -f "$BIN"' EXIT
 
-swiftc -O "$ROOT/Sources/SecondScreen/Config.swift" "$ROOT/scripts/test-config.swift" -o "$BIN"
+swiftc -O "$ROOT/Sources/SecondScreen/Config.swift" \
+    "$ROOT/Sources/SecondScreen/AccessCodeStore.swift" \
+    "$ROOT/scripts/test-config.swift" -o "$BIN"
 "$BIN"
