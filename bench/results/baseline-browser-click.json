@@ -1,0 +1,129 @@
+{
+  "url": "http://127.0.0.1:8787/?k=123456",
+  "iterations": 3,
+  "clickToOverlayHiddenMs": {
+    "mean": 1.1,
+    "median": 0.8,
+    "min": 0.6,
+    "max": 1.8
+  },
+  "clickToPlayingEventMs": {
+    "mean": 107.8,
+    "median": 75,
+    "min": 73.1,
+    "max": 175.3
+  },
+  "clickToFirstPresentedMs": {
+    "mean": 113.4,
+    "median": 89.1,
+    "min": 75.3,
+    "max": 175.8
+  },
+  "navLoadEventMs": {
+    "mean": 264.7
+  },
+  "runs": [
+    {
+      "clickToOverlayHiddenMs": 1.8,
+      "clickToPlayingEventMs": 175.3,
+      "clickToFirstPresentedMs": 175.8,
+      "clickToReadyStateMs": null,
+      "nav": {
+        "domContentLoaded": 364.8,
+        "loadEvent": 365.8,
+        "requestStart": 290.1,
+        "responseEnd": 291.6
+      },
+      "firstSnapshot": {
+        "ct": 0.0001,
+        "rs": 2,
+        "hidden": true,
+        "paused": false,
+        "vw": 2388,
+        "vh": 1668,
+        "stats": "connecting…"
+      },
+      "final": {
+        "ct": 1.2388,
+        "rs": 4,
+        "paused": false,
+        "ranges": [
+          [
+            0,
+            1.333332
+          ]
+        ],
+        "error": null,
+        "stats": "44 fps · 7.0 Mb/s · 98 ms"
+      }
+    },
+    {
+      "clickToOverlayHiddenMs": 0.6,
+      "clickToPlayingEventMs": 73.1,
+      "clickToFirstPresentedMs": 89.1,
+      "clickToReadyStateMs": null,
+      "nav": {
+        "domContentLoaded": 213.4,
+        "loadEvent": 215.2,
+        "requestStart": 146,
+        "responseEnd": 147.1
+      },
+      "firstSnapshot": {
+        "ct": 0.0199,
+        "rs": 4,
+        "hidden": true,
+        "paused": false,
+        "vw": 2388,
+        "vh": 1668,
+        "stats": "connecting…"
+      },
+      "final": {
+        "ct": 1.222,
+        "rs": 4,
+        "paused": false,
+        "ranges": [
+          [
+            0,
+            1.283333
+          ]
+        ],
+        "error": null,
+        "stats": "46 fps · 6.9 Mb/s · 55 ms"
+      }
+    },
+    {
+      "clickToOverlayHiddenMs": 0.8,
+      "clickToPlayingEventMs": 75,
+      "clickToFirstPresentedMs": 75.3,
+      "clickToReadyStateMs": null,
+      "nav": {
+        "domContentLoaded": 211.4,
+        "loadEvent": 213.2,
+        "requestStart": 154.8,
+        "responseEnd": 155.8
+      },
+      "firstSnapshot": {
+        "ct": 0.0017,
+        "rs": 4,
+        "hidden": true,
+        "paused": false,
+        "vw": 2388,
+        "vh": 1668,
+        "stats": "connecting…"
+      },
+      "final": {
+        "ct": 1.1818,
+        "rs": 4,
+        "paused": false,
+        "ranges": [
+          [
+            0,
+            1.266666
+          ]
+        ],
+        "error": null,
+        "stats": "45 fps · 6.8 Mb/s · 77 ms"
+      }
+    }
+  ]
+}

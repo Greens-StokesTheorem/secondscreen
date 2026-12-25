@@ -1,0 +1,157 @@
+{
+  "url": "http://127.0.0.1:8787/?k=123456",
+  "iterations": 3,
+  "clickToOverlayHiddenMs": {
+    "mean": 0.4,
+    "median": 0.3,
+    "min": 0.3,
+    "max": 0.5
+  },
+  "clickToPlayingEventMs": {
+    "mean": 1.9,
+    "median": 2.5,
+    "min": 0.7,
+    "max": 2.5
+  },
+  "clickToFirstPresentedMs": {
+    "mean": 21.2,
+    "median": 24.1,
+    "min": 12.5,
+    "max": 26.9
+  },
+  "preloadedBeforeClickRuns": 1,
+  "navLoadEventMs": {
+    "mean": 214.3
+  },
+  "runs": [
+    {
+      "clickToOverlayHiddenMs": 0.5,
+      "clickToPlayingEventMs": 0.7,
+      "clickToFirstPresentedMs": 12.5,
+      "preloadedBeforeClick": true,
+      "preClick": {
+        "ct": 0,
+        "rs": 4,
+        "vw": 2388,
+        "vh": 1668,
+        "buffered": 0.249999,
+        "prePresented": true,
+        "prePresentedBeforeClick": true
+      },
+      "nav": {
+        "domContentLoaded": 205.3,
+        "loadEvent": 215.5,
+        "requestStart": 123.5,
+        "responseEnd": 124.1
+      },
+      "firstSnapshot": {
+        "ct": 0.226666,
+        "rs": 1,
+        "hidden": true,
+        "paused": false,
+        "vw": 2388,
+        "vh": 1668,
+        "stats": "idle · 0.0 Mb/s · 250 ms"
+      },
+      "final": {
+        "ct": 0.226666,
+        "rs": 1,
+        "paused": false,
+        "ranges": [
+          [
+            0,
+            0.266666
+          ]
+        ],
+        "error": null,
+        "stats": "idle · 3.3 Mb/s · 40 ms"
+      }
+    },
+    {
+      "clickToOverlayHiddenMs": 0.3,
+      "clickToPlayingEventMs": 2.5,
+      "clickToFirstPresentedMs": 24.1,
+      "preloadedBeforeClick": false,
+      "preClick": {
+        "ct": 0,
+        "rs": 4,
+        "vw": 2388,
+        "vh": 1668,
+        "buffered": 0.249999,
+        "prePresented": false,
+        "prePresentedBeforeClick": false
+      },
+      "nav": {
+        "domContentLoaded": 210.7,
+        "loadEvent": 212.5,
+        "requestStart": 145.3,
+        "responseEnd": 148
+      },
+      "firstSnapshot": {
+        "ct": 0.226666,
+        "rs": 1,
+        "hidden": true,
+        "paused": false,
+        "vw": 2388,
+        "vh": 1668,
+        "stats": "idle · 0.0 Mb/s · 250 ms"
+      },
+      "final": {
+        "ct": 0.226666,
+        "rs": 1,
+        "paused": false,
+        "ranges": [
+          [
+            0,
+            0.266666
+          ]
+        ],
+        "error": null,
+        "stats": "idle · 3.3 Mb/s · 40 ms"
+      }
+    },
+    {
+      "clickToOverlayHiddenMs": 0.3,
+      "clickToPlayingEventMs": 2.5,
+      "clickToFirstPresentedMs": 26.9,
+      "preloadedBeforeClick": false,
+      "preClick": {
+        "ct": 0,
+        "rs": 4,
+        "vw": 2388,
+        "vh": 1668,
+        "buffered": 0.249999,
+        "prePresented": false,
+        "prePresentedBeforeClick": false
+      },
+      "nav": {
+        "domContentLoaded": 213.1,
+        "loadEvent": 214.9,
+        "requestStart": 157.3,
+        "responseEnd": 158.1
+      },
+      "firstSnapshot": {
+        "ct": 0.226666,
+        "rs": 1,
+        "hidden": true,
+        "paused": false,
+        "vw": 2388,
+        "vh": 1668,
+        "stats": "idle · 0.0 Mb/s · 250 ms"
+      },
+      "final": {
+        "ct": 0.226666,
+        "rs": 1,
+        "paused": false,
+        "ranges": [
+          [
+            0,
+            0.266666
+          ]
+        ],
+        "error": null,
+        "stats": "idle · 3.3 Mb/s · 40 ms"
+      }
+    }
+  ]
+}

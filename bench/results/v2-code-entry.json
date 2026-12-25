@@ -1,0 +1,255 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "bare-url-prompts-for-code",
+      "ok": true,
+      "state": {
+        "overlayHidden": false,
+        "title": "SecondScreen",
+        "msg": "Enter the access code shown in the SecondScreen menu on your Mac.",
+        "button": "Connect",
+        "buttonHidden": false,
+        "hint": "Open the SecondScreen menu-bar icon on your Mac to see the current access code.",
+        "inputHidden": false,
+        "inputValue": "",
+        "inputMode": "numeric",
+        "hudVisible": false,
+        "docTitle": "SecondScreen"
+      },
+      "connections": 0
+    },
+    {
+      "step": "wrong-code-shows-code-prompt",
+      "ok": true,
+      "state": {
+        "overlayHidden": false,
+        "title": "Access code required",
+        "msg": "Invalid access code. Check the code in the SecondScreen menu on your Mac and try again.",
+        "button": "Connect",
+        "buttonHidden": false,
+        "hint": "Open the SecondScreen menu-bar icon on your Mac to see the current access code.",
+        "inputHidden": false,
+        "inputValue": "000000",
+        "inputMode": "numeric",
+        "hudVisible": true,
+        "docTitle": "SecondScreen"
+      },
+      "joins": [
+        {
+          "conn": 1,
+          "type": "join",
+          "code": "000000",
+          "passive": false,
+          "width": 1186,
+          "height": 750,
+          "dpr": 1,
+          "geometry": {
+            "width": 800,
+            "height": 600,
+            "dpr": 1
+          },
+          "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"
+        }
+      ],
+      "connections": 1
+    },
+    {
+      "step": "correct-code-joins-and-starts",
+      "ok": true,
+      "state": {
+        "overlayHidden": true,
+        "title": "Access code required",
+        "msg": "Invalid access code. Check the code in the SecondScreen menu on your Mac and try again.",
+        "button": "Connect",
+        "buttonHidden": false,
+        "hint": "Open the SecondScreen menu-bar icon on your Mac to see the current access code.",
+        "inputHidden": false,
+        "inputValue": "482913",
+        "inputMode": "numeric",
+        "hudVisible": true,
+        "docTitle": "MockScreen"
+      },
+      "join": {
+        "conn": 2,
+        "type": "join",
+        "code": "482913",
+        "passive": false,
+        "width": 1186,
+        "height": 750,
+        "dpr": 1,
+        "geometry": {
+          "width": 800,
+          "height": 600,
+          "dpr": 1
+        },
+        "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"
+      },
+      "docTitle": "MockScreen"
+    },
+    {
+      "step": "token-link-prewarm-and-tap",
+      "ok": true,
+      "state": {
+        "overlayHidden": false,
+        "title": "SecondScreen",
+        "msg": "Tap to connect to your Mac.",
+        "button": "Tap to connect",
+        "buttonHidden": false,
+        "hint": "On iPad: Share → Add to Home Screen for a chrome-free fullscreen.",
+        "inputHidden": true,
+        "inputValue": "",
+        "inputMode": "numeric",
+        "hudVisible": false,
+        "docTitle": "MockScreen"
+      },
+      "join": {
+        "conn": 3,
+        "type": "join",
+        "code": "482913",
+        "passive": true,
+        "width": 1186,
+        "height": 750,
+        "dpr": 1,
+        "geometry": {
+          "width": 800,
+          "height": 600,
+          "dpr": 1
+        },
+        "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"
+      },
+      "activations": [
+        3
+      ]
+    },
+    {
+      "step": "stale-token-falls-back-to-code-entry",
+      "ok": true,
+      "errorState": {
+        "overlayHidden": false,
+        "title": "Access code required",
+        "msg": "Invalid access code. Check the code in the SecondScreen menu on your Mac and try again.",
+        "button": "Connect",
+        "buttonHidden": false,
+        "hint": "Open the SecondScreen menu-bar icon on your Mac to see the current access code.",
+        "inputHidden": false,
+        "inputValue": "000000",
+        "inputMode": "numeric",
+        "hudVisible": false,
+        "docTitle": "SecondScreen"
+      },
+      "join": {
+        "conn": 5,
+        "type": "join",
+        "code": "482913",
+        "passive": false,
+        "width": 1186,
+        "height": 750,
+        "dpr": 1,
+        "geometry": {
+          "width": 800,
+          "height": 600,
+          "dpr": 1
+        },
+        "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"
+      }
+    },
+    {
+      "step": "alphanumeric-code-entry",
+      "ok": true,
+      "state": {
+        "overlayHidden": false,
+        "title": "SecondScreen",
+        "msg": "Enter the access code shown in the SecondScreen menu on your Mac.",
+        "button": "Connect",
+        "buttonHidden": false,
+        "hint": "Open the SecondScreen menu-bar icon on your Mac to see the current access code.",
+        "inputHidden": false,
+        "inputValue": "",
+        "inputMode": "text",
+        "hudVisible": false,
+        "docTitle": "SecondScreen"
+      },
+      "join": {
+        "conn": 6,
+        "type": "join",
+        "code": "maple",
+        "passive": false,
+        "width": 1186,
+        "height": 750,
+        "dpr": 1,
+        "geometry": {
+          "width": 800,
+          "height": 600,
+          "dpr": 1
+        },
+        "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"
+      }
+    },
+    {
+      "step": "autostart-does-not-bypass-code",
+      "ok": true,
+      "promptState": {
+        "overlayHidden": false,
+        "title": "SecondScreen",
+        "msg": "Enter the access code shown in the SecondScreen menu on your Mac.",
+        "button": "Connect",
+        "buttonHidden": false,
+        "hint": "Open the SecondScreen menu-bar icon on your Mac to see the current access code.",
+        "inputHidden": false,
+        "inputValue": "",
+        "inputMode": "numeric",
+        "hudVisible": false,
+        "docTitle": "SecondScreen"
+      },
+      "join": {
+        "conn": 7,
+        "type": "join",
+        "code": "482913",
+        "passive": false,
+        "width": 1186,
+        "height": 750,
+        "dpr": 1,
+        "geometry": {
+          "width": 800,
+          "height": 600,
+          "dpr": 1
+        },
+        "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"
+      }
+    },
+    {
+      "step": "no-token-skips-code-prompt",
+      "ok": true,
+      "state": {
+        "overlayHidden": false,
+        "title": "SecondScreen",
+        "msg": "Tap to connect to your Mac.",
+        "button": "Tap to connect",
+        "buttonHidden": false,
+        "hint": "On iPad: Share → Add to Home Screen for a chrome-free fullscreen.",
+        "inputHidden": true,
+        "inputValue": "",
+        "inputMode": "text",
+        "hudVisible": false,
+        "docTitle": "MockScreen"
+      },
+      "join": {
+        "conn": 8,
+        "type": "join",
+        "code": "",
+        "passive": true,
+        "width": 1186,
+        "height": 750,
+        "dpr": 1,
+        "geometry": {
+          "width": 800,
+          "height": 600,
+          "dpr": 1
+        },
+        "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0"
+      }
+    }
+  ],
+  "pageErrors": []
+}

@@ -1,0 +1,238 @@
+# SecondScreen v2 optimization benchmark results
+
+All numbers were measured on this MacBook Air M2 (macOS 15.1.1, 8 cores, 16 GB RAM)
+against the same machine's original build (`bench/SecondScreen-baseline`, kept in
+`bench/`) and the optimized build in `bench/results/v2-*.json`. Raw JSON files are in
+`bench/results/`.
+
+> CPU percentages are macOS `ps -o %cpu` (100% = one full CPU core). "Edge tree" is the
+> sum of the headless Edge browser process and all its helper processes, measured by
+> `bench/cpu-bench.mjs` via 0.5 s `ps` samples. Edge headless on `about:blank` costs
+> ~9.6–12% by itself (median **11.3%**, with periodic internal spikes up to ~87% even
+> on a blank page — see `v2-edge-floor.json`); medians are used to avoid those spikes.
+
+## Summary (baseline → optimized)
+
+| Metric | Baseline (v1) | Optimized (v2) | Improvement |
+|---|---:|---:|---:|
+| Launch → first captured frame, wall (median of 5 / 7) | 719.5 ms | **295.8 ms** | **2.43× faster** |
+| Launch → first captured frame, wall (mean, incl. cold first runs) | 761.8 ms | **324.2 ms** | **2.35× faster** |
+| HTTP/WS ports accepting connections (median) | 385.7 ms | **21.9 ms** | **17.6× faster** |
+| Internal log: startup → first frame (median) | 706 ms | **282 ms** | **2.50× faster** |
+| WebSocket join → init + keyframe (mean / median) | 76.5 / 78.1 ms | **2.26 / 2.29 ms** | **≈34× faster** |
+| Browser tap → `playing` event (median) | 75.0 ms | **2.5 ms** | **30× faster** |
+| Browser tap → first frame presented (median) | 89.1 ms | **24.1 ms** | **3.7× faster** |
+| Browser tap → overlay hidden (median) | 0.8 ms | **0.3 ms** | 2.7× faster |
+| Host CPU, idle (no viewer), mean | 0.43% | **0.00%** | ~0 (eliminated) |
+| Host CPU, static screen streaming, mean | 6.37% | **0.00%** | **>100× lower** |
+| Host CPU, active cursor motion, mean | 6.58% | **2.42%** | **2.7× lower** |
+| Host CPU, active cursor motion, median | 7.4% | **2.6%** | **2.85× lower** |
+| Client Edge tree CPU, static screen streaming, mean / median | 32.43% / 24.9% | **13.08% / 9.9%** | **2.5× lower** |
+| Client Edge tree CPU, active cursor motion, median | 27.3% | 24.9% | ~same (decode-bound) |
+| Host RSS, idle / static / active | 38.2 / 37.3 / 37.3 MB | **34.3 / 32.3 / 35.5 MB** | ~10% lower |
+| Static stream traffic (10 s window) | ~4.5 Mb/s, 4.4–7.7 MB | **~0 (2–3 tiny frames = 0.00 MB)** + 410 KB burst on join | ~1000× lower steady-state |
+
+Notes on how to read this:
+
+- **Launch:** the baseline's first launch of each run included the cold outlier (924 ms);
+  steady baseline launches were 698–757 ms, and steady v2 launches are 289–309 ms
+  (first v2 run after rebuild was 482 ms vs baseline cold 924 ms). External wall timing
+  is from `spawn()` in Node (includes ~15–20 ms spawn/log init); the internal log
+  timeline isolates the app itself: encoder ready 199→184 ms, virtual display created
+  306→113 ms, URLs printed 624→250 ms, capture started 690→269 ms, first captured frame
+  706→282 ms (all medians). See `baseline-launch.json` / `v2-launch.json`.
+- **Join latency:** baseline forced a fresh H.264 keyframe on every join (19.8–140.8 ms,
+  often with 230–290 KB keyframes); v2 serves a cached primed anchor (below) so the
+  join→keyframe time is just network + WebSocket scheduling (1.37–3.20 ms). See
+  `baseline-ws.json` / `v2-ws.json`.
+- **Tap latency:** measured in headless Edge via CDP (`bench/browser-click-bench.mjs`):
+  load the page **without** autostart, let it settle, then click the real
+  "Tap to connect" button. v1 baseline: overlay hidden median 0.8 ms, `playing` median
+  75.0 ms, first frame presented median 89.1 ms (min 75.3). v2: overlay hidden median
+  0.3 ms, `playing` event median 2.5 ms, first post-click frame presented 12.5/24.1/26.9 ms
+  (median 24.1 ms). Before the tap, the v2 page already has the MSE SourceBuffer at
+  `readyState 4` with 0.25 s buffered (in one of three runs the cached frame had
+  already been presented behind the overlay). See `baseline-browser-click.json` /
+  `v2-browser-click.json`.
+- **Host CPU:** measured with `bench/cpu-bench.mjs` (0.5 s `ps` samples over 8–10 s).
+  Idle = no clients. Static = headless Edge connected, playing a static desktop.
+  Active = same client plus `bench/cursor-activity.swift`, which moves the cursor in
+  a loop on the virtual display, generating ~41–60 fps of screen changes. Baseline
+  active-cursor run encoded 598 frames in 10 s (60 fps, 4.7 Mb/s avg); v2 encoded
+  412 frames (41.1 fps, 1.19 Mb/s avg) — 412 of 412 submitted, zero drops.
+  See `baseline-cpu-*.json`, `v2-cpu-idle.json`, `v2-cpu-static.json`,
+  `v2-cpu-active-cursor.json`.
+- **Client CPU:** headless Edge baseline on `about:blank` has median 11.3% (steady
+  samples 9.6–12.5%, plus periodic internal spikes up to 86.8%). With v1 streaming,
+  Edge's tree sat at 20–28% during static streaming; with v2 it sits at 9.4–13%
+  (median 9.9%), i.e. at the browser's idle floor — the stream-decode/composite
+  cost dropped from roughly +14% to ~0%. During active 40 fps cursor motion Edge is
+  still decode-bound at ~25% in both builds (active content is inherently video
+  decoding; v2 sends 30% fewer frames and sustains it with zero drops).
+- **Traffic:** old static streaming re-encoded/decoded the same frame at 60 fps
+  (~4.5 Mb/s average). v2 sends 1 tiny heartbeat P-frame every 5 s in idle (0.00 MB
+  in the 10 s server stat window), plus the 15-frame / ~410 KB primed anchor once per
+  join. Text keepalive messages (every 2 s) keep the browser's 6 s watchdog alive.
+
+## What changed
+
+1. **Startup path reordering + overlap** (`main.swift`, `StreamPipeline.swift`):
+   listeners start first (HTTP/WS ready in ~22 ms); VideoToolbox session creation runs
+   asynchronously on the encode queue while `CGVirtualDisplay` is attached on the main
+   thread; capture is launched before address probing; the 250 ms serial unreachable
+   address probe became a parallel 80 ms probe behind the capture launch; the virtual
+   display active poll went from 50 ms to 2 ms; UI (NSApplication/menu bar) is
+   constructed only after capture launch.
+2. **Primed warm anchor cache** (`StreamPipeline.swift`, `StreamHub.swift`): while no
+   browser is active, the pipeline encodes a keyframe + 14 real P-frames (15 frames,
+   ~0.25 s, ~410 KB) and caches `init + frames`. Every join/reconnect/idle transition
+   re-anchors after the last viewer leaves; new clients receive the cached burst
+   immediately at decode time 0. This solves Chromium/WebKit MSE startup buffering
+   (Chromium would otherwise sit at `readyState 1` until ~0.2 s of media had been
+   buffered), removes the per-join keyframe encode stall, and keeps the encoder's
+   reference frame identical to the last cached frame so the next live P-frame is
+   valid.
+3. **Sparse idle streaming** (`StreamPipeline.swift`): output is event-driven, no
+   longer 60 repeated frames/s. New captured frames are encoded immediately (paced to
+   `--fps`); when the screen is static only a heartbeat P-frame goes out every 5 s.
+   No timer runs with zero viewers; token-ordered outputs and a dedicated encode queue
+   keep the state machine non-blocking, and stale live outputs are discarded across
+   session boundaries.
+4. **Encoder mode** (`VideoEncoder.swift`): standard hardware real-time rate control
+   (no frame reordering, max delay 0, CABAC, High profile) instead of low-latency
+   rate control. In testing, low-latency mode dropped forced keyframes after live
+   frames under churn (delaying re-anchors by 300 ms–1 s); the real-time mode had zero
+   dropped frames in the final run and stable ~2 ms joins. PTS uses a contiguous frame
+   counter (not wall gaps) so sparse frames are never mistaken for elapsed time.
+5. **Passive prewarm + activation protocol** (`WebPage.swift`, `StreamHub.swift`):
+   the page opens the WebSocket on load and joins as `passive`; the server sends the
+   cached init + primed frame burst without counting the page as a viewer or encoding
+   live frames. Tapping hides the overlay immediately and sends `activate`; live frames
+   start from the primed buffer. Loading a page does not start live encoding until the
+   user actually connects.
+6. **Client CPU reductions** (`WebPage.swift`): overlay and HUD use `display:none` when
+   hidden (no lingering full-screen backdrop blur compositing); HUD DOM text is only
+   updated while visible; playback is only started on tap/autostart (passive preload
+   buffers the primed burst without playing); tune runs at 10 Hz and is a no-op until
+   activated; MSE queue threshold raised to 80 for the primed burst; latency tuning
+   tightens to jump above 180 ms to 40 ms behind live and run at 1.08× when 70 ms+
+   behind; video playback is kicked reliably after MSE data arrives.
+7. **Power assertions** (`PowerAssertion.swift`): while at least one active viewer is
+   connected, the app holds `PreventUserIdleDisplaySleep` and
+   `PreventUserIdleSystemSleep` assertions; they release when the last viewer leaves.
+   This prevents macOS idle display sleep from tearing down ScreenCaptureKit capture
+   (which otherwise froze the second screen mid-session).
+8. **Menu bar/status integration**: active viewer count still updates from the server
+   queue; passive pages don't count as connected devices; logs use the same path
+   `/tmp/secondscreen.log`.
+
+## Auto-fit / dynamic geometry (v2.1)
+
+Auto-fit reports the tablet panel (`screen.width/height` + `devicePixelRatio`) from the
+page and, when no active viewer is using the current geometry (or the sole active viewer
+rotates), re-execs the host with a sanitized, aspect-preserving display geometry.
+`bench/dynamic-geometry-test.mjs` drives headless Edge via CDP device-metrics emulation
+against a test host on 18787/18788. On the build tested before the small-panel minimum
+was raised, the 4 geometry steps in `bench/results/v2-dynamic-geometry.json` passed with
+the same PID across all re-execs (8026) and zero page errors:
+
+| Step | Reported panel | Host `/healthz` | Video | `/healthz` change | Page playing | Aspect error |
+|---|---|---|---:|---:|---:|---:|
+| Initial landscape | 1194×834 @2 | `ok 1194x834@2` | 2388×1668 | no restart | 115 ms (autostart) | 0% |
+| Rotate portrait | 834×1194 @2 | `ok 834x1194@2` | 1668×2388 | 739 ms | 1303 ms | 0% |
+| Arbitrary Retina panel | 1389×842 @2 | `ok 1308x792@2` | 2616×1584 | — | 1205 ms | 0.113% |
+| 1× panel | 1920×1080 @1 | `ok 1920x1080@1` | 1920×1080 | — | 1456 ms | 0% |
+
+The `1389×842@2` case is uniformly downscaled to 1308×792 logical (2616×1584 backing) by
+the H.264 level-5.1 macroblock budget at 60 fps (16 384 MB/frame), preserving aspect to
+within 0.11%. The large 1366×1024@2 panel at 60 fps sanitizes to 1176×880@2 (2352×1760
+backing; `--fps 30` allows native 1366×1024@2). Testing tiny modes revealed WindowServer
+does not reliably attach virtual displays below roughly 480 pt on the short side / 800 pt
+on the long side (e.g. 640×480, 720×480, 768×576 and 800×300 came up at half size or
+failed to set their mode; 800×600, 800×480, 640×800 and 640×960 work). The sanitizer
+therefore upscales small panels uniformly to a short side ≥480 pt and long side ≥800 pt
+(e.g. 320×240@1 → 800×600@1; 320×240@2 → 800×600@2). The extended 6-step auto-fit rerun
+(including small and large panels) and `--no-auto-size` script run are pending because
+they require live virtual-display churn and were paused while the Mac was in use.
+
+Access-code entry is covered separately without any virtual display:
+`bench/code-entry-test.mjs` serves the real `WebPage.swift` template from a mock
+HTTP/WebSocket server and drives headless Edge through bare-URL prompt, wrong-code
+error/retry, correct-code active join, `?k=` passive prewarm + tap, stale `?k=` fallback,
+alphanumeric code entry, `?autostart=1` not bypassing a missing code, and `--no-token`
+skipping the prompt (`bench/results/v2-code-entry.json`, all 8 steps passed, zero page
+errors).
+
+## Verification checks run after the changes
+
+- `swift scripts/validate.swift` on a recorded live capture: AVFoundation reports
+  `isPlayable=true`, 2388×1668, 60 fps, all frames decode cleanly (e.g. 716 frames
+  over 12 s, 0..11.917 s).
+- `node bench/legacy-client-test.mjs` (`v2-legacy.txt`): the **old v1 browser page**
+  served from the baseline binary still plays against the new server (readyState 2+,
+  hidden overlay, time advances during active cursor motion, zero console errors).
+  This preserves automatic reconnect for an already-open iPad tab.
+- Safari (WebKit, macOS) autostart test with the new primed stream: video renders
+  (screenshot) and browser stats report `lag 0 ms, buffered 0.27 s`; cursor activity
+  delivers live frames (server `frames_sent` grew from 1 to 63).
+- `node bench/browser-resume.mjs` (`v2-resume.txt`): idle static stream sits at
+  `ct 0.227 s / buffered 0.283 s` with no growth; moving the cursor resumes frames and
+  time advances again.
+- Auth & code entry: HTTP `/` serves the viewer page without `?k=` (the page asks for
+  the code); WebSocket bad-code still returns "Invalid access code" and closes;
+  `bench/code-entry-test.mjs` passes all 8 prompt/retry/legacy-link/no-token checks with
+  zero page errors.
+- Power assertions: verified via `pmset -g assertions` while a viewer is connected.
+
+## How to reproduce
+
+```bash
+cd ~/secondscreen
+swift build -c release
+
+# 1. Launch timing (no other SecondScreen running; uses ports 18787/18788)
+node bench/launch-bench.mjs .build/release/SecondScreen 7 --json bench/results/v2-launch.json
+
+# 2. Start a headless host for the remaining tests (code 123456, ports 8787/8788)
+SECONDSCREEN_NO_UI=1 .build/release/SecondScreen --access-code 123456 &
+
+# 3. WebSocket join latency
+node bench/ws-bench.mjs 127.0.0.1 8788 123456 8 --json bench/results/v2-ws.json
+
+# 4. Tap → playback/first-frame latency in headless Edge
+#    (gw/gh/gdpr pin the 1194×834@2 benchmark geometry so auto-fit does not refit Edge)
+node bench/browser-click-bench.mjs 'http://127.0.0.1:8787/?k=123456&gw=1194&gh=834&gdpr=2' 3 \
+  --json bench/results/v2-browser-click.json
+
+# 5. CPU: idle, static streaming, active cursor streaming
+node bench/cpu-bench.mjs idle <host-pid> 8 --json bench/results/v2-cpu-idle.json
+node bench/cpu-bench.mjs static <host-pid> 10 --json bench/results/v2-cpu-static.json
+( swift bench/cursor-activity.swift 17 & )
+node bench/cpu-bench.mjs static <host-pid> 10 --json bench/results/v2-cpu-active-cursor.json
+node bench/edge-floor.mjs    # headless Edge idle floor for context
+
+# 6. Sparse idle → motion resume, legacy page compatibility
+node bench/browser-resume.mjs 'http://127.0.0.1:8787/?k=123456&autostart=1&gw=1194&gh=834&gdpr=2'
+node bench/legacy-client-test.mjs
+
+# 7. In-page access-code entry (mock server + headless Edge; no virtual display needed)
+node bench/code-entry-test.mjs bench/results/v2-code-entry.json
+
+# 8. Dynamic auto-fit / --no-auto-size (test host on 18787/18788; creates virtual displays)
+SECONDSCREEN_NO_UI=1 SECONDSCREEN_LOG=/tmp/geom-test.log SECONDSCREEN_VIRTUAL_SERIAL=17 \
+  .build/release/SecondScreen --access-code 123456 --http-port 18787 --ws-port 18788 \
+  --name GeomTest --no-arrange &
+sleep 2.5
+node bench/dynamic-geometry-test.mjs http://127.0.0.1:18787 123456 bench/results/v2-dynamic-geometry.json
+pkill -f 'name GeomTest'
+SECONDSCREEN_NO_UI=1 SECONDSCREEN_LOG=/tmp/noauto-test.log SECONDSCREEN_VIRTUAL_SERIAL=17 \
+  .build/release/SecondScreen --access-code 123456 --http-port 18787 --ws-port 18788 \
+  --name GeomTest --no-arrange --no-auto-size --width 1194 --height 834 --scale 2 &
+sleep 2.5
+node bench/no-auto-size-test.mjs http://127.0.0.1:18787 123456 bench/results/v2-dynamic-no-auto.json /tmp/noauto-test.log
+pkill -f 'name GeomTest'
+```
+
+`bench/SecondScreen-baseline` is the pre-optimization binary used for the baseline
+column; the baseline JSON and the real-iPad session log/CPU sample from the old build
+are in `bench/results/live-baseline-*` and `baseline-*.json`.

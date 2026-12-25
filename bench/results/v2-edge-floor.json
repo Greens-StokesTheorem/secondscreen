@@ -1,0 +1,27 @@
+{
+  "note": "headless Edge on about:blank — browser baseline floor, not stream cost",
+  "samples": [
+    48.8,
+    15.8,
+    11.3,
+    10.7,
+    12.1,
+    12.1,
+    9.8,
+    10.2,
+    9.6,
+    9.9,
+    9.7,
+    10.2,
+    10.1,
+    12.5,
+    11.6,
+    9.8,
+    44,
+    86.8
+  ],
+  "mean": 19.17,
+  "median": 11.3,
+  "min": 9.6,
+  "max": 86.8
+}

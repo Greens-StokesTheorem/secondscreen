@@ -1,0 +1,140 @@
+{
+  "base": "http://127.0.0.1:18787",
+  "steps": [
+    {
+      "phase": "initial-landscape",
+      "label": "ipad11-landscape",
+      "elapsedMs": 115,
+      "waitMs": 108,
+      "state": {
+        "ok": true,
+        "state": {
+          "screenW": 1194,
+          "screenH": 834,
+          "dpr": 2,
+          "innerW": 1194,
+          "innerH": 834,
+          "vw": 2388,
+          "vh": 1668,
+          "readyState": 1,
+          "paused": false,
+          "ct": 0,
+          "buffered": [
+            [
+              0,
+              0.267
+            ]
+          ],
+          "overlayHidden": true,
+          "stats": "waiting for first frame…",
+          "title": "GeomTest"
+        }
+      },
+      "health": "ok 1194x834@2",
+      "pid": "8026"
+    },
+    {
+      "phase": "rotate-portrait",
+      "healthBefore": "ok 1194x834@2",
+      "pidBefore": "8026",
+      "totalMs": 1303,
+      "healthChangeMs": 739,
+      "pageReadyMs": 1303,
+      "health": "ok 834x1194@2",
+      "pid": "8026",
+      "state": {
+        "ok": true,
+        "state": {
+          "screenW": 834,
+          "screenH": 1194,
+          "dpr": 2,
+          "innerW": 834,
+          "innerH": 1194,
+          "vw": 1668,
+          "vh": 2388,
+          "readyState": 1,
+          "paused": false,
+          "ct": 0.26,
+          "buffered": [
+            [
+              0,
+              0.3
+            ]
+          ],
+          "overlayHidden": true,
+          "stats": "waiting for first frame…",
+          "title": "GeomTest"
+        }
+      }
+    },
+    {
+      "phase": "fit-1389x842-at-2x",
+      "totalMs": 1205,
+      "health": "ok 1308x792@2",
+      "pid": "8026",
+      "videoAspect": 1.6515,
+      "wantedAspect": 1.6496,
+      "aspectErrorPct": 0.113,
+      "state": {
+        "ok": true,
+        "state": {
+          "screenW": 1389,
+          "screenH": 842,
+          "dpr": 2,
+          "innerW": 1389,
+          "innerH": 842,
+          "vw": 2616,
+          "vh": 1584,
+          "readyState": 4,
+          "paused": false,
+          "ct": 0.015,
+          "buffered": [
+            [
+              0,
+              0.267
+            ]
+          ],
+          "overlayHidden": true,
+          "stats": "waiting for first frame…",
+          "title": "GeomTest"
+        }
+      }
+    },
+    {
+      "phase": "fit-1920x1080-at-1x",
+      "totalMs": 1456,
+      "health": "ok 1920x1080@1",
+      "pid": "8026",
+      "state": {
+        "ok": true,
+        "state": {
+          "screenW": 1920,
+          "screenH": 1080,
+          "dpr": 1,
+          "innerW": 1920,
+          "innerH": 1080,
+          "vw": 1920,
+          "vh": 1080,
+          "readyState": 1,
+          "paused": false,
+          "ct": 0.243,
+          "buffered": [
+            [
+              0,
+              0.283
+            ]
+          ],
+          "overlayHidden": true,
+          "stats": "waiting for first frame…",
+          "title": "GeomTest"
+        }
+      }
+    }
+  ],
+  "pidBefore": "8026",
+  "initialHealth": "ok 1194x834@2",
+  "pidAfter": "8026",
+  "pidPreservedAcrossReconfigs": true,
+  "pageErrors": [],
+  "ok": true
+}

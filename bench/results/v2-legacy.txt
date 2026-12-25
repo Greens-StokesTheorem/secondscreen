@@ -1,0 +1,23 @@
+legacy v1 page on new server, idle: {
+  readyState: 2,
+  ct: 0.067,
+  vw: 2388,
+  vh: 1668,
+  paused: false,
+  buffered: [ [ 0, 0.267 ] ],
+  hidden: true,
+  stats: '0 fps · 0.0 Mb/s · 200 ms',
+  title: 'SecondScreen'
+}
+legacy v1 page after cursor activity: {
+  readyState: 2,
+  ct: 1.5065,
+  vw: 2388,
+  vh: 1668,
+  paused: false,
+  buffered: [ [ 0, 1.717 ] ],
+  hidden: true,
+  stats: '18 fps · 0.1 Mb/s · 210 ms',
+  title: 'SecondScreen'
+}
+console errors: []

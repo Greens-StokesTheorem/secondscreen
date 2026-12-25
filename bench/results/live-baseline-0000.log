@@ -1,0 +1,135 @@
+23:52:53.292 INFO  SecondScreen starting (pid 70028)
+23:52:53.296 INFO  access code: 123456
+23:52:53.509 INFO  H.264 encoder ready: 2388x1668 @60Hz, target 16 Mb/s, unknown, low-latency=true
+23:52:53.509 INFO  encoder properties not applied: MaxFrameDelayCount=-12900, PrioritizeEncodingSpeedOverQuality=-12900
+23:52:53.806 INFO  virtual display created: id=20 1194x834 pt -> 2388x1668 px @60Hz
+23:52:54.096 INFO  Open one of these on the tablet (Safari/Chrome):
+23:52:54.096 INFO    LAN [en0]: http://192.168.1.50:8787/?k=123456
+23:52:54.096 INFO    Tailscale [utun5]: http://100.64.0.10:8787/?k=123456
+23:52:54.096 INFO  Virtual display "SecondScreen": 1194x834 pt @2x = 2388x1668 px, 60 fps, target 16 Mb/s
+23:52:54.096 INFO  Log file: /tmp/secondscreen.log — press Ctrl-C to quit
+23:52:54.130 INFO  ScreenCaptureKit displays: [id=1 1470x956@(0,0), id=20 1194x834@(1470,0)] (want id=20 1194x834)
+23:52:54.145 INFO  capture started for display 20 at 2388x1668 @60Hz
+23:52:54.145 INFO  capture running
+23:52:54.153 INFO  first captured frame: 2388x1668
+23:54:46.617 WARN  HTTP 403 for 192.168.1.51:62931 (bad or missing access code)
+23:55:08.126 INFO  client joined 192.168.1.51:62933 1389x842@2.0x — 1 connected
+23:55:08.217 INFO  stream config: codec=avc1.640033, init segment 664 bytes
+23:55:09.085 INFO  browser stats 192.168.1.51:62933: 53.8 fps, 7.24 Mb/s, lag 175 ms, buffered 0.90 s
+23:55:13.843 INFO  [server] clients=1 frames_sent=322 dropped=0 sent=3.2 MB
+23:55:15.127 INFO  browser stats 192.168.1.51:62933: 58.5 fps, 7.15 Mb/s, lag 220 ms, buffered 6.57 s
+23:55:18.132 INFO  [pipeline] captured=73 submitted=600 encoded=583 dropped=2 keyframes=5 avg=4.4 Mb/s (58.3 fps over 10.0s active)
+23:55:21.174 INFO  browser stats 192.168.1.51:62933: 64.5 fps, 7.31 Mb/s, lag 183 ms, buffered 2.78 s
+23:55:23.842 INFO  [server] clients=1 frames_sent=904 dropped=0 sent=8.7 MB
+23:55:27.222 INFO  browser stats 192.168.1.51:62933: 54.5 fps, 2.70 Mb/s, lag 117 ms, buffered 8.97 s
+23:55:28.137 INFO  [pipeline] captured=0 submitted=601 encoded=615 dropped=0 keyframes=5 avg=4.5 Mb/s (61.5 fps over 10.0s active)
+23:55:33.269 INFO  browser stats 192.168.1.51:62933: 53.6 fps, 2.73 Mb/s, lag 137 ms, buffered 3.00 s
+23:55:33.842 INFO  [server] clients=1 frames_sent=1540 dropped=0 sent=14.4 MB
+23:55:38.165 INFO  [pipeline] captured=0 submitted=601 encoded=595 dropped=0 keyframes=5 avg=4.4 Mb/s (59.4 fps over 10.0s active)
+23:55:39.317 INFO  browser stats 192.168.1.51:62933: 52.6 fps, 4.74 Mb/s, lag 103 ms, buffered 2.90 s
+23:55:43.842 INFO  [server] clients=1 frames_sent=2137 dropped=0 sent=19.9 MB
+23:55:45.365 INFO  browser stats 192.168.1.51:62933: 59.5 fps, 2.76 Mb/s, lag 212 ms, buffered 3.17 s
+23:55:48.167 INFO  [pipeline] captured=0 submitted=601 encoded=600 dropped=0 keyframes=5 avg=4.4 Mb/s (60.0 fps over 10.0s active)
+23:55:51.413 INFO  browser stats 192.168.1.51:62933: 61.5 fps, 4.16 Mb/s, lag 107 ms, buffered 3.07 s
+23:55:53.842 INFO  [server] clients=1 frames_sent=2739 dropped=0 sent=25.5 MB
+23:55:57.460 INFO  browser stats 192.168.1.51:62933: 59.5 fps, 1.65 Mb/s, lag 199 ms, buffered 3.32 s
+23:55:58.190 INFO  [pipeline] captured=0 submitted=601 encoded=606 dropped=0 keyframes=6 avg=4.7 Mb/s (60.6 fps over 10.0s active)
+23:56:03.510 INFO  browser stats 192.168.1.51:62933: 54.6 fps, 1.51 Mb/s, lag 42 ms, buffered 3.28 s
+23:56:03.842 INFO  [server] clients=1 frames_sent=3333 dropped=0 sent=31.0 MB
+23:56:08.217 INFO  [pipeline] captured=1 submitted=602 encoded=599 dropped=0 keyframes=4 avg=4.2 Mb/s (59.8 fps over 10.0s active)
+23:56:09.556 INFO  browser stats 192.168.1.51:62933: 55.6 fps, 1.55 Mb/s, lag 78 ms, buffered 3.20 s
+23:56:13.842 INFO  [server] clients=1 frames_sent=3931 dropped=0 sent=36.6 MB
+23:56:15.604 INFO  browser stats 192.168.1.51:62933: 59.5 fps, 1.65 Mb/s, lag 152 ms, buffered 3.30 s
+23:56:18.247 INFO  [pipeline] captured=0 submitted=601 encoded=600 dropped=0 keyframes=5 avg=4.4 Mb/s (59.9 fps over 10.0s active)
+23:56:21.652 INFO  browser stats 192.168.1.51:62933: 54.6 fps, 1.61 Mb/s, lag 72 ms, buffered 3.15 s
+23:56:23.842 INFO  [server] clients=1 frames_sent=4514 dropped=0 sent=42.1 MB
+23:56:27.699 INFO  browser stats 192.168.1.51:62933: 70.4 fps, 3.15 Mb/s, lag 290 ms, buffered 3.23 s
+23:56:28.262 INFO  [pipeline] captured=0 submitted=601 encoded=595 dropped=0 keyframes=5 avg=4.4 Mb/s (59.4 fps over 10.0s active)
+23:56:33.747 INFO  browser stats 192.168.1.51:62933: 50.6 fps, 2.51 Mb/s, lag 49 ms, buffered 3.02 s
+23:56:33.842 INFO  [server] clients=1 frames_sent=5104 dropped=0 sent=47.6 MB
+23:56:38.272 INFO  [pipeline] captured=0 submitted=601 encoded=569 dropped=0 keyframes=5 avg=4.4 Mb/s (56.9 fps over 10.0s active)
+23:56:39.795 INFO  browser stats 192.168.1.51:62933: 49.6 fps, 6.90 Mb/s, lag 87 ms, buffered 2.67 s
+23:56:43.842 INFO  [server] clients=1 frames_sent=5661 dropped=0 sent=53.0 MB
+23:56:45.846 INFO  browser stats 192.168.1.51:62933: 50.6 fps, 5.74 Mb/s, lag 132 ms, buffered 4.12 s
+23:56:48.295 INFO  [pipeline] captured=0 submitted=601 encoded=548 dropped=0 keyframes=5 avg=4.3 Mb/s (54.7 fps over 10.0s active)
+23:56:51.892 INFO  browser stats 192.168.1.51:62933: 53.6 fps, 1.48 Mb/s, lag 31 ms, buffered 3.75 s
+23:56:53.842 INFO  [server] clients=1 frames_sent=6212 dropped=0 sent=57.7 MB
+23:56:57.939 INFO  browser stats 192.168.1.51:62933: 68.5 fps, 1.90 Mb/s, lag 221 ms, buffered 3.55 s
+23:56:58.306 INFO  [pipeline] captured=0 submitted=601 encoded=565 dropped=0 keyframes=4 avg=3.8 Mb/s (56.5 fps over 10.0s active)
+23:57:03.842 INFO  [server] clients=1 frames_sent=6782 dropped=0 sent=63.2 MB
+23:57:03.987 INFO  browser stats 192.168.1.51:62933: 63.5 fps, 2.05 Mb/s, lag 209 ms, buffered 3.28 s
+23:57:08.327 INFO  [pipeline] captured=7 submitted=601 encoded=575 dropped=0 keyframes=5 avg=4.4 Mb/s (57.4 fps over 10.0s active)
+23:57:10.034 INFO  browser stats 192.168.1.51:62933: 54.6 fps, 2.71 Mb/s, lag 100 ms, buffered 3.03 s
+23:57:13.842 INFO  [server] clients=1 frames_sent=7349 dropped=0 sent=68.6 MB
+23:57:16.082 INFO  browser stats 192.168.1.51:62933: 52.6 fps, 6.98 Mb/s, lag 72 ms, buffered 2.62 s
+23:57:18.342 INFO  [pipeline] captured=10 submitted=601 encoded=567 dropped=0 keyframes=5 avg=4.4 Mb/s (56.6 fps over 10.0s active)
+23:57:22.130 INFO  browser stats 192.168.1.51:62933: 49.6 fps, 6.90 Mb/s, lag 61 ms, buffered 2.63 s
+23:57:23.842 INFO  [server] clients=1 frames_sent=7936 dropped=0 sent=74.2 MB
+23:57:28.178 INFO  browser stats 192.168.1.51:62933: 72.4 fps, 7.74 Mb/s, lag 274 ms, buffered 2.68 s
+23:57:28.368 INFO  [pipeline] captured=18 submitted=602 encoded=593 dropped=0 keyframes=5 avg=4.5 Mb/s (59.2 fps over 10.0s active)
+23:57:33.842 INFO  [server] clients=1 frames_sent=8533 dropped=0 sent=79.8 MB
+23:57:34.227 INFO  browser stats 192.168.1.51:62933: 53.6 fps, 7.25 Mb/s, lag 136 ms, buffered 2.58 s
+23:57:38.393 INFO  [pipeline] captured=11 submitted=601 encoded=608 dropped=0 keyframes=5 avg=4.2 Mb/s (60.7 fps over 10.0s active)
+23:57:40.274 INFO  browser stats 192.168.1.51:62933: 59.5 fps, 6.18 Mb/s, lag 71 ms, buffered 2.80 s
+23:57:43.842 INFO  [server] clients=1 frames_sent=9145 dropped=0 sent=85.0 MB
+23:57:46.322 INFO  browser stats 192.168.1.51:62933: 62.5 fps, 6.30 Mb/s, lag 86 ms, buffered 2.88 s
+23:57:48.414 INFO  [pipeline] captured=15 submitted=602 encoded=590 dropped=0 keyframes=5 avg=5.1 Mb/s (58.9 fps over 10.0s active)
+23:57:52.372 INFO  browser stats 192.168.1.51:62933: 53.6 fps, 4.05 Mb/s, lag 84 ms, buffered 2.42 s
+23:57:53.842 INFO  [server] clients=1 frames_sent=9707 dropped=0 sent=89.7 MB
+23:57:58.418 INFO  browser stats 192.168.1.51:62933: 56.5 fps, 4.12 Mb/s, lag 142 ms, buffered 2.20 s
+23:57:58.444 INFO  [pipeline] captured=12 submitted=601 encoded=564 dropped=0 keyframes=5 avg=2.6 Mb/s (56.3 fps over 10.0s active)
+23:58:03.841 INFO  [server] clients=1 frames_sent=10284 dropped=0 sent=93.0 MB
+23:58:04.465 INFO  browser stats 192.168.1.51:62933: 51.6 fps, 1.00 Mb/s, lag 44 ms, buffered 3.97 s
+23:58:08.459 INFO  [pipeline] captured=13 submitted=601 encoded=576 dropped=0 keyframes=4 avg=2.3 Mb/s (57.5 fps over 10.0s active)
+23:58:10.513 INFO  browser stats 192.168.1.51:62933: 55.6 fps, 1.05 Mb/s, lag 54 ms, buffered 3.77 s
+23:58:13.841 INFO  [server] clients=1 frames_sent=10851 dropped=0 sent=96.3 MB
+23:58:16.561 INFO  browser stats 192.168.1.51:62933: 56.5 fps, 1.08 Mb/s, lag 38 ms, buffered 3.45 s
+23:58:18.470 INFO  [pipeline] captured=10 submitted=601 encoded=577 dropped=0 keyframes=5 avg=2.6 Mb/s (57.7 fps over 10.0s active)
+23:58:22.609 INFO  browser stats 192.168.1.51:62933: 50.6 fps, 0.98 Mb/s, lag 106 ms, buffered 3.32 s
+23:58:23.841 INFO  [server] clients=1 frames_sent=11425 dropped=0 sent=99.6 MB
+23:58:28.480 INFO  [pipeline] captured=10 submitted=601 encoded=588 dropped=0 keyframes=5 avg=2.7 Mb/s (58.8 fps over 10.0s active)
+23:58:28.657 INFO  browser stats 192.168.1.51:62933: 59.5 fps, 1.15 Mb/s, lag 80 ms, buffered 3.38 s
+23:58:33.841 INFO  [server] clients=1 frames_sent=12012 dropped=0 sent=102.9 MB
+23:58:34.705 INFO  browser stats 192.168.1.51:62933: 57.5 fps, 1.12 Mb/s, lag 50 ms, buffered 3.07 s
+23:58:38.507 INFO  [pipeline] captured=9 submitted=601 encoded=583 dropped=0 keyframes=5 avg=2.6 Mb/s (58.2 fps over 10.0s active)
+23:58:40.752 INFO  browser stats 192.168.1.51:62933: 50.6 fps, 0.97 Mb/s, lag 138 ms, buffered 2.98 s
+23:58:43.841 INFO  [server] clients=1 frames_sent=12595 dropped=0 sent=105.8 MB
+23:58:46.801 INFO  browser stats 192.168.1.51:62933: 51.6 fps, 4.13 Mb/s, lag 48 ms, buffered 2.60 s
+23:58:48.515 INFO  [pipeline] captured=6 submitted=600 encoded=569 dropped=0 keyframes=5 avg=2.7 Mb/s (56.9 fps over 10.0s active)
+23:58:52.848 INFO  browser stats 192.168.1.51:62933: 54.6 fps, 4.17 Mb/s, lag 130 ms, buffered 2.43 s
+23:58:53.841 INFO  [server] clients=1 frames_sent=13165 dropped=0 sent=109.2 MB
+23:58:58.522 INFO  [pipeline] captured=10 submitted=601 encoded=576 dropped=0 keyframes=5 avg=2.7 Mb/s (57.6 fps over 10.0s active)
+23:58:58.897 INFO  browser stats 192.168.1.51:62933: 51.6 fps, 4.13 Mb/s, lag 121 ms, buffered 2.35 s
+23:59:03.841 INFO  [server] clients=1 frames_sent=13816 dropped=0 sent=113.2 MB
+23:59:04.943 INFO  browser stats 192.168.1.51:62933: 53.6 fps, 1.09 Mb/s, lag 60 ms, buffered 3.27 s
+23:59:08.538 INFO  [pipeline] captured=10 submitted=601 encoded=643 dropped=0 keyframes=5 avg=3.3 Mb/s (64.2 fps over 10.0s active)
+23:59:10.992 INFO  browser stats 192.168.1.51:62933: 51.6 fps, 1.16 Mb/s, lag 77 ms, buffered 2.98 s
+23:59:13.841 INFO  [server] clients=1 frames_sent=14390 dropped=0 sent=116.8 MB
+23:59:17.040 INFO  browser stats 192.168.1.51:62933: 65.5 fps, 5.03 Mb/s, lag 192 ms, buffered 3.02 s
+23:59:18.548 INFO  [pipeline] captured=5 submitted=601 encoded=595 dropped=0 keyframes=5 avg=3.0 Mb/s (59.5 fps over 10.0s active)
+23:59:23.087 INFO  browser stats 192.168.1.51:62933: 61.5 fps, 4.98 Mb/s, lag 114 ms, buffered 3.03 s
+23:59:23.841 INFO  [server] clients=1 frames_sent=14979 dropped=0 sent=120.6 MB
+23:59:28.567 INFO  [pipeline] captured=10 submitted=601 encoded=611 dropped=0 keyframes=5 avg=3.1 Mb/s (61.1 fps over 10.0s active)
+23:59:29.137 INFO  browser stats 192.168.1.51:62933: 53.6 fps, 0.92 Mb/s, lag 131 ms, buffered 3.37 s
+23:59:33.841 INFO  [server] clients=1 frames_sent=15603 dropped=0 sent=125.6 MB
+23:59:35.183 INFO  browser stats 192.168.1.51:62933: 71.4 fps, 0.92 Mb/s, lag 323 ms, buffered 3.58 s
+23:59:38.582 INFO  [pipeline] captured=10 submitted=600 encoded=732 dropped=0 keyframes=6 avg=4.4 Mb/s (73.2 fps over 10.0s active)
+23:59:41.231 INFO  browser stats 192.168.1.51:62933: 86.3 fps, 5.42 Mb/s, lag 284 ms, buffered 3.10 s
+23:59:43.841 INFO  [server] clients=1 frames_sent=16429 dropped=0 sent=130.7 MB
+23:59:47.279 INFO  browser stats 192.168.1.51:62933: 56.5 fps, 2.73 Mb/s, lag 53 ms, buffered 3.05 s
+23:59:48.584 INFO  [pipeline] captured=26 submitted=601 encoded=695 dropped=0 keyframes=6 avg=4.0 Mb/s (69.5 fps over 10.0s active)
+23:59:53.327 INFO  browser stats 192.168.1.51:62933: 51.6 fps, 6.60 Mb/s, lag 90 ms, buffered 2.22 s
+23:59:53.841 INFO  [server] clients=1 frames_sent=17078 dropped=0 sent=136.8 MB
+23:59:58.609 INFO  [pipeline] captured=43 submitted=601 encoded=637 dropped=0 keyframes=5 avg=4.7 Mb/s (63.6 fps over 10.0s active)
+23:59:59.376 INFO  browser stats 192.168.1.51:62933: 55.6 fps, 1.57 Mb/s, lag 84 ms, buffered 3.98 s
+00:00:03.840 INFO  [server] clients=1 frames_sent=17660 dropped=0 sent=142.3 MB
+00:00:05.423 INFO  browser stats 192.168.1.51:62933: 51.6 fps, 1.44 Mb/s, lag 157 ms, buffered 3.83 s
+00:00:08.625 INFO  [pipeline] captured=11 submitted=601 encoded=574 dropped=0 keyframes=5 avg=4.4 Mb/s (57.3 fps over 10.0s active)
+00:00:11.471 INFO  browser stats 192.168.1.51:62933: 51.6 fps, 1.44 Mb/s, lag 58 ms, buffered 3.38 s
+00:00:13.841 INFO  [server] clients=1 frames_sent=18223 dropped=0 sent=147.1 MB
+00:00:17.518 INFO  browser stats 192.168.1.51:62933: 59.5 fps, 1.66 Mb/s, lag 108 ms, buffered 3.27 s
+00:00:18.632 INFO  [pipeline] captured=0 submitted=600 encoded=564 dropped=0 keyframes=5 avg=4.3 Mb/s (56.4 fps over 10.0s active)
+00:00:23.566 INFO  browser stats 192.168.1.51:62933: 68.5 fps, 1.91 Mb/s, lag 288 ms, buffered 3.93 s
+00:00:23.841 INFO  [server] clients=1 frames_sent=18853 dropped=0 sent=153.4 MB
+00:00:28.636 INFO  [pipeline] captured=0 submitted=601 encoded=664 dropped=0 keyframes=5 avg=4.6 Mb/s (66.4 fps over 10.0s active)
+00:00:29.614 INFO  browser stats 192.168.1.51:62933: 64.5 fps, 7.31 Mb/s, lag 125 ms, buffered 2.33 s

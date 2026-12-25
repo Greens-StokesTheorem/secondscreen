@@ -1,0 +1,221 @@
+import Foundation
+import CoreGraphics
+import Darwin
+import AppKit
+
+let arguments = Array(CommandLine.arguments.dropFirst())
+let config = Config.parse(arguments)
+if config.showHelp {
+    print(Config.usage)
+    exit(0)
+}
+
+Log.shared.info("SecondScreen starting (pid \(getpid()))")
+if let code = config.accessCode {
+    Log.shared.info("access code: \(code)")
+} else {
+    Log.shared.warn("access code disabled (--no-token): anyone on your network can view this display")
+}
+
+// Absolute path used when auto-fit re-execs the process at a new geometry.
+let executablePath: String = {
+    if let path = Bundle.main.executablePath, FileManager.default.isExecutableFile(atPath: path) {
+        return path
+    }
+    return URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL.path
+}()
+let geometryCoordinator = GeometryCoordinator(current: config.geometry, fps: config.fps, autoSize: config.autoSize)
+
+// Startup order is tuned for latency:
+//   1. listeners first (HTTP page/health answers almost immediately),
+//   2. encoder session creation in the background on the encode queue,
+//   3. virtual display attach on the main thread (overlaps encoder setup),
+//   4. capture starts before any address probing or UI work,
+//   5. parallel 80 ms reachability probes and menu-bar construction while capture warms.
+let hub = StreamHub(config: config, page: WebPage.html(
+    wsPort: config.wsPort,
+    name: config.displayName,
+    codeRequired: config.accessCode != nil,
+    numericCode: config.accessCode?.allSatisfy { $0.isNumber } ?? false
+))
+let pipeline = StreamPipeline(config: config)
+let uiRelay = UIRelay()
+
+pipeline.onInit = { packet in hub.handleInit(packet) }
+pipeline.onCache = { initPacket, frames in hub.handleCache(initPacket: initPacket, frames: frames) }
+pipeline.onFrame = { packet, isKey in hub.handleFrame(packet, isKey: isKey) }
+hub.onKeyframeRequest = { pipeline.requestKeyframe() }
+hub.onGeometryCheck = { width, height, dpr in
+    geometryCoordinator.check(width: width, height: height, dpr: dpr)
+}
+hub.onClientCountChanged = { count in
+    pipeline.setClientCount(count)
+    uiRelay.clientCount(count)
+}
+
+do {
+    try hub.start()
+} catch {
+    Log.shared.error("server failed: \(error.localizedDescription)")
+    exit(1)
+}
+pipeline.start()
+
+let display = VirtualDisplay(config: config)
+let displayID: CGDirectDisplayID
+do {
+    displayID = try display.start()
+} catch {
+    Log.shared.error("virtual display failed: \(error.localizedDescription)")
+    hub.stop()
+    pipeline.stop()
+    exit(1)
+}
+
+let capture = CaptureEngine(config: config)
+capture.onFrame = { pixelBuffer in pipeline.submit(pixelBuffer) }
+capture.onStop = { error in
+    if let error { Log.shared.warn("capture ended: \(error.localizedDescription)") }
+}
+
+// Capture needs Screen Recording permission. Keep retrying quietly so the app starts
+// streaming as soon as the user grants it (and across a display restart or wake).
+// Launched right after the virtual display attaches so it overlaps address probing
+// and menu-bar setup.
+let captureTask = Task.detached(priority: .userInitiated) {
+    var lastError = ""
+    while !Task.isCancelled {
+        do {
+            try await capture.start(displayID: displayID)
+            lastError = ""
+            Log.shared.info("capture running")
+            while capture.isRunning && !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
+            if Task.isCancelled { break }
+            Log.shared.warn("capture stopped; restarting in 1 s…")
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+        } catch {
+            let nsError = error as NSError
+            let text = "\(error.localizedDescription) [\(nsError.domain) \(nsError.code)]"
+            if text != lastError {
+                lastError = text
+                Log.shared.error("capture not ready: \(text)")
+                Log.shared.warn("If this is a permissions error, allow SecondScreen in " +
+                                "System Settings → Privacy & Security → Screen Recording. " +
+                                "The stream starts automatically once the grant is effective " +
+                                "(relaunch the app if macOS requires it).")
+            }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+    }
+}
+
+// Fast parallel probes; capture is already starting/running while this waits ≤80 ms.
+let codeSuffix = config.accessCode.map { "?k=\($0)" } ?? ""
+let addresses = NetInfo.reachableAddresses(port: config.httpPort, timeoutMS: 80)
+Log.shared.info("Open one of these on the tablet (Safari/Chrome):")
+if addresses.isEmpty {
+    Log.shared.info("  http://<mac-ip>:\(config.httpPort)/\(codeSuffix)")
+}
+for address in addresses {
+    Log.shared.info("  \(address.label) [\(address.interface)]: http://\(address.ip):\(config.httpPort)/\(codeSuffix)")
+}
+if config.accessCode != nil {
+    Log.shared.info("Or open the bare URL (no ?k=) on the tablet and type the access code on the page.")
+}
+Log.shared.info("Virtual display \"\(config.displayName)\": \(config.pointWidth)x\(config.pointHeight) pt @\(config.scale)x = " +
+                "\(config.pixelWidth)x\(config.pixelHeight) px, \(config.fps) fps, target \(config.bitrate / 1_000_000) Mb/s")
+Log.shared.info("Log file: \(Log.path) — press Ctrl-C to quit")
+
+// Graceful shutdown: releases the virtual display and ports promptly.
+let shutdown: () -> Void = {
+    Log.shared.info("shutting down…")
+    captureTask.cancel()
+    hub.stop()
+    pipeline.stop()
+    display.stop()
+    Log.shared.info("stopped")
+    exit(0)
+}
+
+// Auto-fit reconfiguration: a sole viewer's panel size differs from the running
+// display. Close everything cleanly, then re-exec this same binary with the new
+// geometry. Re-exec keeps the same executable/permissions/TCC identity; clients
+// auto-reconnect in ~0.7 s and receive the new resolution.
+geometryCoordinator.onRestart = { geometry in
+    Log.shared.info("reconfiguring virtual display to \(geometry.description)…")
+    captureTask.cancel()
+    hub.stop()
+    pipeline.stop()
+
+    var newConfig = config
+    newConfig.applyGeometry(geometry)
+    var args: [String] = [executablePath]
+    args += ["--width", String(newConfig.pointWidth),
+             "--height", String(newConfig.pointHeight),
+             "--scale", String(newConfig.scale),
+             "--fps", String(newConfig.fps),
+             "--bitrate", String(newConfig.bitrate),
+             "--http-port", String(newConfig.httpPort),
+             "--ws-port", String(newConfig.wsPort),
+             "--name", newConfig.displayName]
+    if let code = newConfig.accessCode {
+        args += ["--access-code", code]
+    } else {
+        args += ["--no-token"]
+    }
+    if !newConfig.arrangeRightOfMain { args += ["--no-arrange"] }
+    if !newConfig.showsCursor { args += ["--no-cursor"] }
+    args += [newConfig.autoSize ? "--auto-size" : "--no-auto-size"]
+    if newConfig.verbose { args += ["--verbose"] }
+
+    Task {
+        await capture.stop()
+        display.stop()
+        // Keep the log across the exec so auto-fit transitions stay inspectable.
+        setenv("SECONDSCREEN_LOG_APPEND", "1", 1)
+        let cArgs: [UnsafeMutablePointer<CChar>?] = args.map { strdup($0) } + [nil]
+        _ = cArgs.withUnsafeBufferPointer { buffer in
+            execv(executablePath, buffer.baseAddress)
+        }
+        Log.shared.error("execv failed: \(String(cString: strerror(errno)))")
+        exit(127)
+    }
+}
+
+// Signals: Ctrl-C / SIGTERM / terminal closed.
+var signalSources: [DispatchSourceSignal] = []
+let signalQueue = DispatchQueue(label: "com.autumn.secondscreen.signal")
+for sig in [SIGINT, SIGTERM, SIGHUP] {
+    signal(sig, SIG_IGN)
+    let source = DispatchSource.makeSignalSource(signal: sig, queue: signalQueue)
+    source.setEventHandler { shutdown() }
+    source.resume()
+    signalSources.append(source)
+}
+
+// Menu-bar item (links, connected count, log, quit) — created after capture launch.
+let useUI = ProcessInfo.processInfo.environment["SECONDSCREEN_NO_UI"] != "1"
+var nsApplication: NSApplication?
+if useUI {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    let links = addresses.map {
+        MenuBarController.Link(label: $0.label, url: "http://\($0.ip):\(config.httpPort)/\(codeSuffix)")
+    }
+    let summary = "\(config.pointWidth)×\(config.pointHeight) @\(config.scale)x · \(config.fps) fps · \(config.bitrate / 1_000_000) Mb/s"
+    let menuBar = MenuBarController(displayName: config.displayName, summary: summary,
+                                    accessCode: config.accessCode, links: links, onQuit: shutdown)
+    uiRelay.attach(menuBar)
+    menuBar.setClientCount(hub.activeClientCount())
+    nsApplication = app
+}
+
+withExtendedLifetime(signalSources) {
+    if let nsApplication {
+        nsApplication.run()
+    } else {
+        RunLoop.main.run()
+    }
+}

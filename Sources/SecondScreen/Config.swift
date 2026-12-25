@@ -1,0 +1,266 @@
+import Foundation
+
+/// Logical size + backing scale of the virtual display.
+struct DisplayGeometry: Equatable {
+    var pointWidth: Int
+    var pointHeight: Int
+    var scale: Int
+
+    var pixelWidth: Int { pointWidth * scale }
+    var pixelHeight: Int { pointHeight * scale }
+
+    var description: String {
+        "\(pointWidth)×\(pointHeight) pt @\(scale)x (\(pixelWidth)×\(pixelHeight) px)"
+    }
+}
+
+struct Config {
+    var pointWidth = 1194
+    var pointHeight = 834
+    var scale = 2
+    var fps = 60
+    var bitrate = 16_000_000
+    var httpPort: UInt16 = 8787
+    var wsPort: UInt16 = 8788
+    var displayName = "SecondScreen"
+    /// nil disables the access check (--no-token). Empty never occurs otherwise.
+    var accessCode: String?
+    var arrangeRightOfMain = true
+    var showsCursor = true
+    /// Adopt the tablet's reported panel size/aspect when a sole viewer connects
+    /// (and on rotation). --no-auto-size keeps the startup geometry fixed.
+    var autoSize = true
+    var verbose = false
+    var showHelp = false
+
+    static let usage = """
+    SecondScreen — use a tablet's browser as an extended Mac display (plain HTTP).
+
+    USAGE
+      SecondScreen [options]
+
+    DISPLAY
+      --width <pts>        Starting logical width in points (default 1194, iPad Pro 11" landscape)
+      --height <pts>       Starting logical height in points (default 834)
+      --scale <1|2>        Starting backing scale; 2 = HiDPI/Retina (default 2)
+      --auto-size          Fit the virtual display to the tablet's reported panel
+                           (default unless --width/--height/--scale are given)
+      --no-auto-size       Keep the --width/--height/--scale geometry fixed
+      --fps <24-120>       Frame rate (default 60; 30 halves virtual-display/WindowServer load)
+      --bitrate <bps>      H.264 target bitrate in bits/sec (default 16000000)
+      --name <text>        Display name shown in Displays settings (default SecondScreen)
+      --no-arrange         Do not automatically place the display right of the main one
+      --no-cursor          Hide the mouse pointer in the stream
+
+    NETWORK
+      --http-port <port>   HTTP viewer port (default 8787)
+      --ws-port <port>     WebSocket stream port (default http-port + 1)
+      --access-code <code> Require this code (typed on the page, or ?k=code); default random 6 digits
+      --no-token           Disable the access code (not recommended on shared Wi-Fi)
+
+    MISC
+      --verbose            Log extra diagnostics
+      --help               Show this help
+
+    BY DEFAULT the virtual display is rebuilt to match each device that connects (or
+    the sole connected device's rotation): browser screen dimensions × devicePixelRatio.
+    The fit preserves the device's aspect ratio, scales tiny panels up to a safe
+    geometry (short side ≥480 pt, long side ≥800 pt), and stays inside H.264 level 5.1
+    limits at the configured fps (≈4.2 MP backing at 60 fps; use --fps 30 for up to
+    ≈8.4 MP). Passing any of --width/--height/--scale makes the geometry fixed; add
+    --auto-size to keep both an explicit starting geometry and auto-fitting.
+
+    EXAMPLES
+      SecondScreen                          # auto-fit; starts at iPad Pro 11" landscape
+      SecondScreen --width 834 --height 1194   # fixed portrait
+      SecondScreen --width 834 --height 1194 --auto-size   # start portrait, then auto-fit
+      SecondScreen --bitrate 10000000       # lower bandwidth
+    """
+
+    static func parse(_ arguments: [String]) -> Config {
+        var config = Config()
+        var index = 0
+        var explicitWSPort = false
+        var explicitCode = false
+        var noToken = false
+        var explicitGeometry = false
+        var explicitAutoSize: Bool?
+
+        func next(_ flag: String) -> String? {
+            index += 1
+            guard index < arguments.count else {
+                fputs("Missing value for \(flag)\n", stderr)
+                return nil
+            }
+            return arguments[index]
+        }
+
+        while index < arguments.count {
+            let arg = arguments[index]
+            switch arg {
+            case "--help", "-h":
+                config.showHelp = true
+            case "--width":
+                if let v = next(arg), let n = Int(v) { config.pointWidth = n; explicitGeometry = true }
+            case "--height":
+                if let v = next(arg), let n = Int(v) { config.pointHeight = n; explicitGeometry = true }
+            case "--scale":
+                if let v = next(arg), let n = Int(v) { config.scale = n; explicitGeometry = true }
+            case "--fps":
+                if let v = next(arg), let n = Int(v) { config.fps = n }
+            case "--bitrate":
+                if let v = next(arg), let n = Int(v) { config.bitrate = n }
+            case "--http-port":
+                if let v = next(arg), let n = UInt16(v) { config.httpPort = n }
+            case "--ws-port":
+                if let v = next(arg), let n = UInt16(v) { config.wsPort = n; explicitWSPort = true }
+            case "--name":
+                if let v = next(arg) { config.displayName = v }
+            case "--access-code":
+                if let v = next(arg) { config.accessCode = v; explicitCode = true }
+            case "--no-token":
+                noToken = true
+            case "--no-arrange":
+                config.arrangeRightOfMain = false
+            case "--no-cursor":
+                config.showsCursor = false
+            case "--auto-size":
+                explicitAutoSize = true
+            case "--no-auto-size":
+                explicitAutoSize = false
+            case "--verbose":
+                config.verbose = true
+            default:
+                fputs("Unknown option: \(arg)\n", stderr)
+                config.showHelp = true
+            }
+            index += 1
+        }
+
+        if config.showHelp { return config }
+
+        // Explicit --width/--height/--scale keep the display fixed unless --auto-size is
+        // also given; a plain launch auto-fits to each device's reported panel.
+        if let explicitAutoSize {
+            config.autoSize = explicitAutoSize
+        } else if explicitGeometry {
+            config.autoSize = false
+        }
+
+        config.fps = Swift.min(120, Swift.max(24, config.fps))
+        config.bitrate = Swift.min(80_000_000, Swift.max(1_000_000, config.bitrate))
+
+        // Sanitize geometry while preserving the requested aspect ratio as far as
+        // H.264 hardware/level and WindowServer limits allow.
+        let geometry = Self.sanitize(pointWidth: config.pointWidth,
+                                      pointHeight: config.pointHeight,
+                                      scale: config.scale,
+                                      fps: config.fps)
+        config.pointWidth = geometry.pointWidth
+        config.pointHeight = geometry.pointHeight
+        config.scale = geometry.scale
+
+        if !explicitWSPort {
+            config.wsPort = config.httpPort &+ 1
+        }
+        if config.wsPort == config.httpPort {
+            fputs("--http-port and --ws-port must differ\n", stderr)
+            config.wsPort = config.httpPort &+ 1
+        }
+
+        if noToken {
+            config.accessCode = nil
+        } else if !explicitCode {
+            config.accessCode = String(format: "%06d", Int.random(in: 0...999_999))
+        } else if let code = config.accessCode, code.count < 4 {
+            fputs("--access-code must be at least 4 characters\n", stderr)
+            config.accessCode = String(format: "%06d", Int.random(in: 0...999_999))
+        }
+
+        return config
+    }
+
+    var pixelWidth: Int { pointWidth * scale }
+    var pixelHeight: Int { pointHeight * scale }
+    var geometry: DisplayGeometry { DisplayGeometry(pointWidth: pointWidth, pointHeight: pointHeight, scale: scale) }
+
+    mutating func applyGeometry(_ geometry: DisplayGeometry) {
+        pointWidth = geometry.pointWidth
+        pointHeight = geometry.pointHeight
+        scale = geometry.scale
+    }
+
+    // MARK: - Geometry sanitizing / client fitting
+
+    /// Uniformly scales a requested logical size so it:
+    /// - preserves the requested aspect ratio,
+    /// - uses a 1x or 2x backing store with even logical dimensions,
+    /// - keeps backing sides ≤ 4096 px (hardware encoder limit),
+    /// - stays inside an H.264 level-5.1-safe macroblock budget for `fps`
+    ///   (≈4.19 MP at 60 fps, ≈8.39 MP at 30 fps),
+    /// - has a short side of at least 480 pt and a long side of at least 800 pt
+    ///   (scaled up uniformly if smaller). WindowServer does not reliably attach
+    ///   virtual display modes below that: e.g. 640×480, 720×480, 768×576 and
+    ///   800×300 came up at the wrong size/scale or failed to set their mode, while
+    ///   800×600, 800×480, 640×800 and 640×960 work. Small panels are therefore
+    ///   upscaled to a safe geometry instead of the old 640×480 floor.
+    static func sanitize(pointWidth rawWidth: Int, pointHeight rawHeight: Int, scale rawScale: Int, fps: Int) -> DisplayGeometry {
+        let scale = rawScale >= 2 ? 2 : 1
+        let fpsClamped = Swift.min(120, Swift.max(24, fps))
+        let w = Double(Swift.max(2, rawWidth))
+        let h = Double(Swift.max(2, rawHeight))
+
+        let maxSidePixels = 4096.0
+        // H.264 level 5.1: MaxFS 36864 macroblocks, MaxMBPS 983040 MB/s.
+        let maxMBsPerFrame = Swift.min(36864.0, floor(983_040.0 / Double(fpsClamped)))
+
+        func dimensions(_ f: Double) -> (Int, Int) {
+            var pw = Int((w * f).rounded(.down))
+            var ph = Int((h * f).rounded(.down))
+            pw -= pw % 2
+            ph -= ph % 2
+            return (Swift.max(2, pw), Swift.max(2, ph))
+        }
+        func isValid(_ f: Double) -> Bool {
+            let (pw, ph) = dimensions(f)
+            let pxW = pw * scale
+            let pxH = ph * scale
+            guard Double(pxW) <= maxSidePixels, Double(pxH) <= maxSidePixels else { return false }
+            let mbW = (pxW + 15) / 16
+            let mbH = (pxH + 15) / 16
+            return Double(mbW * mbH) <= maxMBsPerFrame
+        }
+
+        // Small panels are scaled up uniformly so the virtual display has a short
+        // side ≥ 480 pt and a long side ≥ 800 pt; large panels are scaled down
+        // uniformly until they fit the side/macroblock limits while preserving
+        // aspect ratio.
+        let longSide = Swift.max(w, h)
+        let shortSide = Swift.min(w, h)
+        let minF = Swift.max(1.0, 800.0 / longSide, 480.0 / shortSide)
+        let chosenF: Double
+        if isValid(minF) {
+            chosenF = minF
+        } else {
+            var lo = 0.02
+            var hi = Swift.max(1.0, minF)
+            for _ in 0..<48 {
+                let mid = (lo + hi) / 2
+                if isValid(mid) { lo = mid } else { hi = mid }
+            }
+            chosenF = lo
+        }
+        let (pw, ph) = dimensions(chosenF)
+        return DisplayGeometry(pointWidth: pw, pointHeight: ph, scale: scale)
+    }
+
+    /// Derives a display geometry from browser-reported panel size (CSS pixels) and
+    /// devicePixelRatio. Picks 2x backing for Retina-class devices, 1x otherwise.
+    static func fromClient(screenWidth: Int, screenHeight: Int, dpr: Double, fps: Int) -> DisplayGeometry? {
+        guard screenWidth >= 200, screenHeight >= 200,
+              screenWidth <= 20_000, screenHeight <= 20_000,
+              dpr.isFinite, dpr >= 0.5, dpr <= 4.0 else { return nil }
+        let scale = dpr >= 1.4 ? 2 : 1
+        return sanitize(pointWidth: screenWidth, pointHeight: screenHeight, scale: scale, fps: fps)
+    }
+}

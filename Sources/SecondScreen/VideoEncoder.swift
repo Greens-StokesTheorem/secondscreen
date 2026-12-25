@@ -1,0 +1,275 @@
+import Foundation
+import CoreMedia
+import CoreVideo
+import VideoToolbox
+
+/// Hardware H.264 encoder using VideoToolbox's standard real-time rate control
+/// (no frame reordering, max frame delay 0). This mode was chosen over the
+/// low-latency rate-control variant because it never drops forced keyframes,
+/// which keeps the warm anchor + instant-join cache reliable under churn.
+final class VideoEncoder {
+    var onConfig: ((Data) -> Void)?
+    /// (token, data, isKeyframe) for every emitted sample.
+    var onOutput: ((Int, Data, Bool) -> Void)?
+    /// (token, wasForcedKeyframe) when VideoToolbox drops/rejects an encode.
+    var onDropped: ((Int, Bool) -> Void)?
+
+    private let callbackQueue: DispatchQueue
+    private let width: Int
+    private let height: Int
+    private let fps: Int
+    private var session: VTCompressionSession?
+    private var lastConfig: Data?
+    private var frameIndex: Int64 = 0
+    private var lastErrorLog = Date.distantPast
+    private let dropLock = NSLock()
+    private var _droppedFrames = 0
+
+    /// Frames VideoToolbox accepted but chose not to emit (status 0, nil sample).
+    var droppedFrames: Int {
+        dropLock.lock()
+        defer { dropLock.unlock() }
+        return _droppedFrames
+    }
+
+    init(width: Int, height: Int, fps: Int, bitrate: Int, callbackQueue: DispatchQueue) throws {
+        self.width = width
+        self.height = height
+        self.fps = fps
+        self.callbackQueue = callbackQueue
+
+        var created: VTCompressionSession?
+        let spec: [String: Any] = [
+            kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder as String: true,
+            kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder as String: true,
+        ]
+        let attributes: [String: Any] = [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            kCVPixelBufferWidthKey as String: width,
+            kCVPixelBufferHeightKey as String: height,
+        ]
+        let status = VTCompressionSessionCreate(
+            allocator: kCFAllocatorDefault,
+            width: Int32(width),
+            height: Int32(height),
+            codecType: kCMVideoCodecType_H264,
+            encoderSpecification: spec as CFDictionary,
+            imageBufferAttributes: attributes as CFDictionary,
+            compressedDataAllocator: nil,
+            outputCallback: nil,
+            refcon: nil,
+            compressionSessionOut: &created
+        )
+
+        guard status == noErr, let session = created else {
+            throw NSError(domain: "SecondScreen.VideoEncoder", code: Int(status), userInfo: [
+                NSLocalizedDescriptionKey: "Could not create an H.264 compression session (status \(status)).",
+            ])
+        }
+
+        self.session = session
+
+        var rejected: [String] = []
+        func set(_ key: CFString, _ value: CFTypeRef) {
+            let status = VTSessionSetProperty(session, key: key, value: value)
+            if status != noErr { rejected.append("\(key)=\(status)") }
+        }
+
+        set(kVTCompressionPropertyKey_RealTime, kCFBooleanTrue)
+        set(kVTCompressionPropertyKey_ProfileLevel, kVTProfileLevel_H264_High_AutoLevel)
+        set(kVTCompressionPropertyKey_AllowFrameReordering, kCFBooleanFalse)
+        set(kVTCompressionPropertyKey_MaxFrameDelayCount, NSNumber(value: 0))
+        set(kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality, kCFBooleanTrue)
+        set(kVTCompressionPropertyKey_H264EntropyMode, kVTH264EntropyMode_CABAC)
+        set(kVTCompressionPropertyKey_ExpectedFrameRate, NSNumber(value: fps))
+        // Do not emit periodic keyframes: new/behind clients already trigger an
+        // immediate forced keyframe, and the warm anchor starts with one. Periodic
+        // keyframes were ~330 KB bursts every few seconds during continuous small
+        // screen changes (over half the traffic in a real idle-ish session) and added
+        // avoidable encode/network bursts. A 10-minute safety net remains.
+        set(kVTCompressionPropertyKey_MaxKeyFrameInterval, NSNumber(value: fps * 600))
+        set(kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, NSNumber(value: 600))
+        set(kVTCompressionPropertyKey_AverageBitRate, NSNumber(value: bitrate))
+        // Hard ceiling so a screen change cannot burst far past what the link can carry.
+        let bytesPerSecond = Double(bitrate) * 1.5 / 8.0
+        set(kVTCompressionPropertyKey_DataRateLimits,
+            [NSNumber(value: bytesPerSecond), NSNumber(value: 1.0)] as CFArray)
+        set(kVTCompressionPropertyKey_MaxAllowedFrameQP, NSNumber(value: 26))
+
+        VTCompressionSessionPrepareToEncodeFrames(session)
+
+        var hardware: CFTypeRef?
+        withUnsafeMutablePointer(to: &hardware) { pointer in
+            _ = VTSessionCopyProperty(session, key: kVTCompressionPropertyKey_UsingHardwareAcceleratedVideoEncoder,
+                                      allocator: kCFAllocatorDefault,
+                                      valueOut: UnsafeMutableRawPointer(pointer))
+        }
+        let hardwareText: String
+        if let number = hardware as? NSNumber {
+            hardwareText = number.boolValue ? "hardware" : "software"
+        } else {
+            hardwareText = "unknown"
+        }
+        Log.shared.info("H.264 encoder ready: \(width)x\(height) @\(fps)Hz, " +
+                        "target \(bitrate / 1_000_000) Mb/s, \(hardwareText), real-time")
+        if !rejected.isEmpty {
+            Log.shared.info("encoder properties not applied: \(rejected.joined(separator: ", "))")
+        }
+    }
+
+    deinit { invalidate() }
+
+    func encode(_ pixelBuffer: CVPixelBuffer, forceKey: Bool, token: Int) {
+        guard let session else {
+            callbackQueue.async { [weak self] in self?.onDropped?(token, forceKey) }
+            return
+        }
+        // A monotonic media clock independent of wall gaps. The MP4 timeline is
+        // generated by FMP4Muxer from the same fps, and keeping encoder PTS contiguous
+        // prevents sparse idle frames from being mistaken for elapsed time (which
+        // would force oversized periodic keyframes or rate-control drops).
+        let pts = CMTime(value: frameIndex, timescale: CMTimeScale(fps))
+        frameIndex += 1
+        let properties: CFDictionary? = forceKey
+            ? [kVTEncodeFrameOptionKey_ForceKeyFrame: kCFBooleanTrue] as CFDictionary
+            : nil
+        let status = VTCompressionSessionEncodeFrame(
+            session,
+            imageBuffer: pixelBuffer,
+            presentationTimeStamp: pts,
+            duration: CMTime(value: 1, timescale: CMTimeScale(fps)),
+            frameProperties: properties,
+            infoFlagsOut: nil
+        ) { [weak self] status, _, sampleBuffer in
+            guard let self else { return }
+            if status != noErr {
+                let now = Date()
+                if now.timeIntervalSince(self.lastErrorLog) > 2 {
+                    self.lastErrorLog = now
+                    Log.shared.error("VideoToolbox encode failed (status \(status))")
+                }
+                self.callbackQueue.async { self.onDropped?(token, forceKey) }
+                return
+            }
+            // Status 0 with a nil sample buffer is VideoToolbox deliberately dropping a
+            // frame (low-latency rate control does this under pressure); not an error.
+            guard let sampleBuffer else {
+                self.dropLock.lock()
+                self._droppedFrames += 1
+                self.dropLock.unlock()
+                self.callbackQueue.async { self.onDropped?(token, forceKey) }
+                return
+            }
+            self.callbackQueue.async { self.handle(sampleBuffer, token: token) }
+        }
+        if status != noErr {
+            let now = Date()
+            if now.timeIntervalSince(lastErrorLog) > 2 {
+                lastErrorLog = now
+                Log.shared.error("VTCompressionSessionEncodeFrame rejected (status \(status))")
+            }
+            callbackQueue.async { [weak self] in self?.onDropped?(token, forceKey) }
+        }
+    }
+
+    func invalidate() {
+        guard let session else { return }
+        self.session = nil
+        VTCompressionSessionCompleteFrames(session, untilPresentationTimeStamp: .invalid)
+        VTCompressionSessionInvalidate(session)
+    }
+
+    // MARK: - Output processing (always on callbackQueue)
+
+    private func handle(_ sampleBuffer: CMSampleBuffer, token: Int) {
+        guard sampleBuffer.isValid, let format = CMSampleBufferGetFormatDescription(sampleBuffer) else { return }
+
+        let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[CFString: Any]]
+        let notSync = attachments?.first?[kCMSampleAttachmentKey_NotSync] as? Bool ?? false
+        let isKey = !notSync
+
+        // Emit avcC whenever it appears or changes. It is normally attached to the
+        // first keyframe; the client needs it before any media fragment.
+        if let config = Self.avcC(from: format), config != lastConfig {
+            lastConfig = config
+            onConfig?(config)
+        }
+
+        guard let blockBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) else { return }
+        let length = CMBlockBufferGetDataLength(blockBuffer)
+        guard length > 0 else { return }
+        var data = Data(count: length)
+        let copyStatus = data.withUnsafeMutableBytes { raw -> OSStatus in
+            guard let base = raw.baseAddress else { return -1 }
+            return CMBlockBufferCopyDataBytes(blockBuffer, atOffset: 0, dataLength: length, destination: base)
+        }
+        guard copyStatus == noErr else { return }
+
+        onOutput?(token, data, isKey)
+    }
+
+    /// Extracts the avcC payload (the AVCDecoderConfigurationRecord without box header).
+    static func avcC(from format: CMFormatDescription) -> Data? {
+        if let atoms = CMFormatDescriptionGetExtension(
+            format,
+            extensionKey: kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms
+        ) as? [String: Any] {
+            if let data = atoms["avcC"] as? Data, !data.isEmpty { return data }
+            if let data = atoms["avcC"] as? NSData, data.length > 0 { return data as Data }
+        }
+
+        // Fallback: build the record from the parameter sets VideoToolbox holds.
+        var count = 0
+        var nalHeaderLength: Int32 = 4
+        guard CMVideoFormatDescriptionGetH264ParameterSetAtIndex(
+            format, parameterSetIndex: 0, parameterSetPointerOut: nil,
+            parameterSetSizeOut: nil, parameterSetCountOut: &count,
+            nalUnitHeaderLengthOut: &nalHeaderLength
+        ) == noErr, count > 0 else { return nil }
+
+        var sps: [Data] = []
+        var pps: [Data] = []
+        for index in 0..<count {
+            var pointer: UnsafePointer<UInt8>?
+            var size = 0
+            guard CMVideoFormatDescriptionGetH264ParameterSetAtIndex(
+                format, parameterSetIndex: index, parameterSetPointerOut: &pointer,
+                parameterSetSizeOut: &size, parameterSetCountOut: nil,
+                nalUnitHeaderLengthOut: nil
+            ) == noErr, let pointer, size > 0 else { continue }
+            let data = Data(bytes: pointer, count: size)
+            switch data[0] & 0x1f {
+            case 7: sps.append(data)
+            case 8: pps.append(data)
+            default: break
+            }
+        }
+        guard let firstSPS = sps.first, firstSPS.count >= 4 else { return nil }
+
+        var record = Data()
+        record.append(1)                                   // configurationVersion
+        record.append(firstSPS[1])                         // AVCProfileIndication
+        record.append(firstSPS[2])                         // profile_compatibility
+        record.append(firstSPS[3])                         // AVCLevelIndication
+        record.append(0xFF)                                // reserved(6) + lengthSizeMinusOne(2) = 3
+        record.append(0xE0 | UInt8(sps.count & 0x1F))      // reserved(3) + numOfSequenceParameterSets
+        for item in sps {
+            record.append(UInt8((item.count >> 8) & 0xFF))
+            record.append(UInt8(item.count & 0xFF))
+            record.append(item)
+        }
+        record.append(UInt8(pps.count & 0xFF))
+        for item in pps {
+            record.append(UInt8((item.count >> 8) & 0xFF))
+            record.append(UInt8(item.count & 0xFF))
+            record.append(item)
+        }
+        return record
+    }
+
+    /// "avc1.64001f" style codec string from an avcC record.
+    static func codecString(avcC: Data) -> String {
+        guard avcC.count >= 4 else { return "avc1.42001f" }
+        return String(format: "avc1.%02x%02x%02x", avcC[1], avcC[2], avcC[3])
+    }
+}

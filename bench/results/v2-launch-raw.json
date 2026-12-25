@@ -1,0 +1,201 @@
+{
+  "externalFirstFrameMs": {
+    "n": 5,
+    "mean": 351.9,
+    "median": 312.9,
+    "min": 296.9,
+    "max": 524.5
+  },
+  "externalCaptureStartedMs": {
+    "n": 5,
+    "mean": 336.8,
+    "median": 294.5,
+    "min": 286.4,
+    "max": 503.6
+  },
+  "healthReadyMs": {
+    "n": 5,
+    "mean": 60.7,
+    "median": 27.3,
+    "min": 21.2,
+    "max": 202
+  },
+  "wsPortReadyMs": {
+    "n": 5,
+    "mean": 60.9,
+    "median": 27.5,
+    "min": 21.3,
+    "max": 202.2
+  },
+  "pageFetchMs": {
+    "n": 5,
+    "mean": 1,
+    "median": 1,
+    "min": 0.9,
+    "max": 1.2
+  },
+  "pageBytes": 21929,
+  "log": {
+    "encoderReady": {
+      "n": 4,
+      "mean": 290.5,
+      "median": 281,
+      "min": 276,
+      "max": 324
+    },
+    "displayCreated": {
+      "n": 5,
+      "mean": 112.8,
+      "median": 112,
+      "min": 103,
+      "max": 125
+    },
+    "urlsPrinted": {
+      "n": 5,
+      "mean": 256.4,
+      "median": 250,
+      "min": 245,
+      "max": 274
+    },
+    "captureStarted": {
+      "n": 5,
+      "mean": 285.2,
+      "median": 277,
+      "min": 272,
+      "max": 311
+    },
+    "firstCapturedFrame": {
+      "n": 5,
+      "mean": 300.6,
+      "median": 296,
+      "min": 283,
+      "max": 332
+    }
+  },
+  "runs": [
+    {
+      "run": 0,
+      "wall": {
+        "health": 201.97391699999997,
+        "wsTcp": 202.164334,
+        "captureStarted": 503.598584,
+        "firstFrame": 524.463125,
+        "logStart": 193.33987499999995
+      },
+      "timeline": {
+        "start": 0,
+        "displayCreated": 125,
+        "displayMode": 192,
+        "urlsPrinted": 274,
+        "captureStarted": 311,
+        "captureRunning": 311,
+        "encoderReady": 324,
+        "firstCapturedFrame": 332
+      },
+      "page": {
+        "status": 200,
+        "bytes": 21929,
+        "ms": 1.2030409999999847
+      }
+    },
+    {
+      "run": 1,
+      "wall": {
+        "health": 22.773666999999932,
+        "wsTcp": 22.91924999999992,
+        "captureStarted": 307.0687499999999,
+        "firstFrame": 322.6022499999999,
+        "logStart": 15.75149999999985
+      },
+      "timeline": {
+        "start": 0,
+        "displayCreated": 112,
+        "displayMode": 183,
+        "urlsPrinted": 266,
+        "captureStarted": 291,
+        "captureRunning": 291,
+        "firstCapturedFrame": 307
+      },
+      "page": {
+        "status": 200,
+        "bytes": 21929,
+        "ms": 0.896874999999909
+      }
+    },
+    {
+      "run": 2,
+      "wall": {
+        "health": 27.335415999999896,
+        "wsTcp": 27.477666000000227,
+        "captureStarted": 294.493958,
+        "firstFrame": 312.89816599999995,
+        "logStart": 18.119874999999865
+      },
+      "timeline": {
+        "start": 0,
+        "displayCreated": 108,
+        "displayMode": 165,
+        "urlsPrinted": 247,
+        "captureStarted": 277,
+        "captureRunning": 277,
+        "encoderReady": 279,
+        "firstCapturedFrame": 296
+      },
+      "page": {
+        "status": 200,
+        "bytes": 21929,
+        "ms": 0.8864589999998316
+      }
+    },
+    {
+      "run": 3,
+      "wall": {
+        "health": 21.16162499999973,
+        "wsTcp": 21.3449999999998,
+        "captureStarted": 286.38083400000005,
+        "firstFrame": 296.87420900000006,
+        "logStart": 14.859666999999718
+      },
+      "timeline": {
+        "start": 0,
+        "displayCreated": 103,
+        "displayMode": 164,
+        "urlsPrinted": 245,
+        "captureStarted": 272,
+        "captureRunning": 272,
+        "encoderReady": 276,
+        "firstCapturedFrame": 283
+      },
+      "page": {
+        "status": 200,
+        "bytes": 21929,
+        "ms": 1.0670829999999114
+      }
+    },
+    {
+      "run": 4,
+      "wall": {
+        "health": 30.46416599999975,
+        "wsTcp": 30.754791000000296,
+        "captureStarted": 292.42212500000005,
+        "firstFrame": 302.84529099999963,
+        "logStart": 19.519916000000194
+      },
+      "timeline": {
+        "start": 0,
+        "displayCreated": 116,
+        "displayMode": 169,
+        "urlsPrinted": 250,
+        "captureStarted": 275,
+        "captureRunning": 275,
+        "encoderReady": 283,
+        "firstCapturedFrame": 285
+      },
+      "page": {
+        "status": 200,
+        "bytes": 21929,
+        "ms": 0.9779579999994894
+      }
+    }
+  ]
+}

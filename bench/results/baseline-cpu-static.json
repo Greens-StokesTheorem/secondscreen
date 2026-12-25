@@ -1,0 +1,645 @@
+{
+  "mode": "static",
+  "hostPid": 71890,
+  "edgePid": 72032,
+  "url": "http://127.0.0.1:8787/?k=123456&autostart=1",
+  "seconds": 10,
+  "hostCpu": {
+    "mean": 6.37,
+    "median": 6.7,
+    "min": 2.1,
+    "max": 7.9
+  },
+  "hostRssMB": {
+    "mean": 36.98,
+    "median": 37.3,
+    "min": 34.6,
+    "max": 38.4
+  },
+  "edgeTreeCpu": {
+    "mean": 32.43,
+    "median": 24.9,
+    "min": 20,
+    "max": 98.4
+  },
+  "edgeTreeRssMB": {
+    "mean": 1138.06,
+    "median": 1144,
+    "min": 1029,
+    "max": 1163
+  },
+  "samples": [
+    {
+      "t": 0.06,
+      "hostCpu": 7.7,
+      "hostRssMB": 35.3,
+      "edgeCpu": 40.5,
+      "edgeProcs": [
+        {
+          "pid": 72032,
+          "cpu": 8.8,
+          "rss": 228,
+          "comm": "Microsoft Edge"
+        },
+        {
+          "pid": 72041,
+          "cpu": 7.1,
+          "rss": 135,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72037,
+          "cpu": 7.4,
+          "rss": 48,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72036,
+          "cpu": 17.2,
+          "rss": 133,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        }
+      ],
+      "edgeRssMB": 1147
+    },
+    {
+      "t": 0.63,
+      "hostCpu": 6.8,
+      "hostRssMB": 34.6,
+      "edgeCpu": 25.8,
+      "edgeProcs": [
+        {
+          "pid": 72032,
+          "cpu": 6.5,
+          "rss": 227,
+          "comm": "Microsoft Edge"
+        },
+        {
+          "pid": 72041,
+          "cpu": 5,
+          "rss": 136,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72037,
+          "cpu": 4.6,
+          "rss": 48,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72036,
+          "cpu": 9.7,
+          "rss": 132,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        }
+      ],
+      "edgeRssMB": 1147
+    },
+    {
+      "t": 1.19,
+      "hostCpu": 6.4,
+      "hostRssMB": 34.6,
+      "edgeCpu": 24.9,
+      "edgeProcs": [
+        {
+          "pid": 72032,
+          "cpu": 6.2,
+          "rss": 227,
+          "comm": "Microsoft Edge"
+        },
+        {
+          "pid": 72041,
+          "cpu": 4.8,
+          "rss": 136,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72037,
+          "cpu": 4.6,
+          "rss": 48,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72036,
+          "cpu": 9.3,
+          "rss": 132,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        }
+      ],
+      "edgeRssMB": 1147
+    },
+    {
+      "t": 1.76,
+      "hostCpu": 6.1,
+      "hostRssMB": 36.8,
+      "edgeCpu": 20.6,
+      "edgeProcs": [
+        {
+          "pid": 72032,
+          "cpu": 5,
+          "rss": 227,
+          "comm": "Microsoft Edge"
+        },
+        {
+          "pid": 72041,
+          "cpu": 4,
+          "rss": 137,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72037,
+          "cpu": 4.1,
+          "rss": 48,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72036,
+          "cpu": 7.5,
+          "rss": 132,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        }
+      ],
+      "edgeRssMB": 1148
+    },
+    {
+      "t": 2.32,
+      "hostCpu": 6.4,
+      "hostRssMB": 36.9,
+      "edgeCpu": 21.4,
+      "edgeProcs": [
+        {
+          "pid": 72032,
+          "cpu": 5.4,
+          "rss": 227,
+          "comm": "Microsoft Edge"
+        },
+        {
+          "pid": 72041,
+          "cpu": 4.1,
+          "rss": 138,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72037,
+          "cpu": 4,
+          "rss": 48,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72036,
+          "cpu": 7.9,
+          "rss": 132,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        }
+      ],
+      "edgeRssMB": 1149
+    },
+    {
+      "t": 2.87,
+      "hostCpu": 6.6,
+      "hostRssMB": 36.3,
+      "edgeCpu": 23.4,
+      "edgeProcs": [
+        {
+          "pid": 72032,
+          "cpu": 5.8,
+          "rss": 227,
+          "comm": "Microsoft Edge"
+        },
+        {
+          "pid": 72041,
+          "cpu": 4.6,
+          "rss": 140,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72037,
+          "cpu": 4.5,
+          "rss": 48,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72036,
+          "cpu": 8.5,
+          "rss": 132,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        }
+      ],
+      "edgeRssMB": 1151
+    },
+    {
+      "t": 3.44,
+      "hostCpu": 5.2,
+      "hostRssMB": 36.3,
+      "edgeCpu": 20,
+      "edgeProcs": [
+        {
+          "pid": 72032,
+          "cpu": 5.6,
+          "rss": 227,
+          "comm": "Microsoft Edge"
+        },
+        {
+          "pid": 72041,
+          "cpu": 3.8,
+          "rss": 141,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72037,
+          "cpu": 3.9,
+          "rss": 48,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72036,
+          "cpu": 6.7,
+          "rss": 117,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        }
+      ],
+      "edgeRssMB": 1136
+    },
+    {
+      "t": 4,
+      "hostCpu": 6.4,
+      "hostRssMB": 37.7,
+      "edgeCpu": 23.2,
+      "edgeProcs": [
+        {
+          "pid": 72032,
+          "cpu": 6.8,
+          "rss": 227,
+          "comm": "Microsoft Edge"
+        },
+        {
+          "pid": 72041,
+          "cpu": 3.9,
+          "rss": 142,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72037,
+          "cpu": 5,
+          "rss": 48,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72036,
+          "cpu": 7.5,
+          "rss": 117,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        }
+      ],
+      "edgeRssMB": 1138
+    },
+    {
+      "t": 4.56,
+      "hostCpu": 6.6,
+      "hostRssMB": 37,
+      "edgeCpu": 23.2,
+      "edgeProcs": [
+        {
+          "pid": 72032,
+          "cpu": 6.6,
+          "rss": 227,
+          "comm": "Microsoft Edge"
+        },
+        {
+          "pid": 72041,
+          "cpu": 3.9,
+          "rss": 143,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72037,
+          "cpu": 4.9,
+          "rss": 48,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72036,
+          "cpu": 7.8,
+          "rss": 117,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        }
+      ],
+      "edgeRssMB": 1138
+    },
+    {
+      "t": 5.12,
+      "hostCpu": 7.1,
+      "hostRssMB": 37,
+      "edgeCpu": 27.1,
+      "edgeProcs": [
+        {
+          "pid": 72032,
+          "cpu": 6.4,
+          "rss": 227,
+          "comm": "Microsoft Edge"
+        },
+        {
+          "pid": 72041,
+          "cpu": 5.8,
+          "rss": 144,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72037,
+          "cpu": 5.2,
+          "rss": 48,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72036,
+          "cpu": 9.7,
+          "rss": 116,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        }
+      ],
+      "edgeRssMB": 1139
+    },
+    {
+      "t": 5.69,
+      "hostCpu": 6.7,
+      "hostRssMB": 38.2,
+      "edgeCpu": 28.1,
+      "edgeProcs": [
+        {
+          "pid": 72032,
+          "cpu": 8.4,
+          "rss": 227,
+          "comm": "Microsoft Edge"
+        },
+        {
+          "pid": 72048,
+          "cpu": 0.2,
+          "rss": 52,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72041,
+          "cpu": 4.8,
+          "rss": 145,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72037,
+          "cpu": 5.8,
+          "rss": 48,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72036,
+          "cpu": 8.9,
+          "rss": 116,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        }
+      ],
+      "edgeRssMB": 1140
+    },
+    {
+      "t": 6.25,
+      "hostCpu": 7.9,
+      "hostRssMB": 38.4,
+      "edgeCpu": 27.9,
+      "edgeProcs": [
+        {
+          "pid": 72032,
+          "cpu": 7.7,
+          "rss": 227,
+          "comm": "Microsoft Edge"
+        },
+        {
+          "pid": 72041,
+          "cpu": 4.9,
+          "rss": 146,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72037,
+          "cpu": 5.8,
+          "rss": 48,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72036,
+          "cpu": 9.5,
+          "rss": 117,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        }
+      ],
+      "edgeRssMB": 1141
+    },
+    {
+      "t": 6.81,
+      "hostCpu": 6.7,
+      "hostRssMB": 37.7,
+      "edgeCpu": 24.9,
+      "edgeProcs": [
+        {
+          "pid": 72032,
+          "cpu": 7.1,
+          "rss": 227,
+          "comm": "Microsoft Edge"
+        },
+        {
+          "pid": 72041,
+          "cpu": 4.1,
+          "rss": 146,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72037,
+          "cpu": 5.1,
+          "rss": 48,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72036,
+          "cpu": 8.6,
+          "rss": 117,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        }
+      ],
+      "edgeRssMB": 1142
+    },
+    {
+      "t": 7.36,
+      "hostCpu": 7.1,
+      "hostRssMB": 37.7,
+      "edgeCpu": 24.4,
+      "edgeProcs": [
+        {
+          "pid": 72032,
+          "cpu": 6.8,
+          "rss": 227,
+          "comm": "Microsoft Edge"
+        },
+        {
+          "pid": 72041,
+          "cpu": 4,
+          "rss": 146,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72037,
+          "cpu": 5.1,
+          "rss": 48,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72036,
+          "cpu": 8.5,
+          "rss": 117,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        }
+      ],
+      "edgeRssMB": 1142
+    },
+    {
+      "t": 7.92,
+      "hostCpu": 7.7,
+      "hostRssMB": 38.4,
+      "edgeCpu": 27.5,
+      "edgeProcs": [
+        {
+          "pid": 72032,
+          "cpu": 7.9,
+          "rss": 227,
+          "comm": "Microsoft Edge"
+        },
+        {
+          "pid": 72041,
+          "cpu": 4.7,
+          "rss": 148,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72037,
+          "cpu": 6.1,
+          "rss": 48,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72036,
+          "cpu": 8.8,
+          "rss": 117,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        }
+      ],
+      "edgeRssMB": 1144
+    },
+    {
+      "t": 8.49,
+      "hostCpu": 7.7,
+      "hostRssMB": 37.8,
+      "edgeCpu": 23.4,
+      "edgeProcs": [
+        {
+          "pid": 72032,
+          "cpu": 6,
+          "rss": 227,
+          "comm": "Microsoft Edge"
+        },
+        {
+          "pid": 72041,
+          "cpu": 4.1,
+          "rss": 148,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72037,
+          "cpu": 4.3,
+          "rss": 48,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72036,
+          "cpu": 9,
+          "rss": 116,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        }
+      ],
+      "edgeRssMB": 1144
+    },
+    {
+      "t": 9.02,
+      "hostCpu": 3.4,
+      "hostRssMB": 37.7,
+      "edgeCpu": 79.1,
+      "edgeProcs": [
+        {
+          "pid": 72032,
+          "cpu": 67.3,
+          "rss": 225,
+          "comm": "Microsoft Edge"
+        },
+        {
+          "pid": 72121,
+          "cpu": 5.1,
+          "rss": 23,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72041,
+          "cpu": 1.8,
+          "rss": 148,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72037,
+          "cpu": 1.3,
+          "rss": 46,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72036,
+          "cpu": 3.6,
+          "rss": 117,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        }
+      ],
+      "edgeRssMB": 1163
+    },
+    {
+      "t": 9.55,
+      "hostCpu": 2.1,
+      "hostRssMB": 37.3,
+      "edgeCpu": 98.4,
+      "edgeProcs": [
+        {
+          "pid": 72032,
+          "cpu": 10.3,
+          "rss": 208,
+          "comm": "Microsoft Edge"
+        },
+        {
+          "pid": 72121,
+          "cpu": 84.1,
+          "rss": 23,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72041,
+          "cpu": 1.1,
+          "rss": 137,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72037,
+          "cpu": 0.4,
+          "rss": 43,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        },
+        {
+          "pid": 72036,
+          "cpu": 2.5,
+          "rss": 91,
+          "comm": "Microsoft Edge Helper (Aperiti"
+        }
+      ],
+      "edgeRssMB": 1029
+    }
+  ]
+}
