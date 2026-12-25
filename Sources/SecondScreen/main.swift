@@ -4,7 +4,7 @@ import Darwin
 import AppKit
 
 let arguments = Array(CommandLine.arguments.dropFirst())
-var config = Config.parse(arguments)
+var config = Config.parse(arguments, conditions: .current)
 if config.showHelp {
     print(Config.usage)
     exit(0)
@@ -29,6 +29,9 @@ if let code = config.accessCode {
 } else {
     Log.shared.warn("access code disabled (--no-token): anyone on your network can view this display")
 }
+if let reason = config.fpsCapReason {
+    Log.shared.info("low-impact cap: \(config.fps) fps (requested \(config.requestedFps)) — \(reason)")
+}
 
 // Absolute path used when auto-fit re-execs the process at a new geometry.
 let executablePath: String = {
@@ -37,7 +40,8 @@ let executablePath: String = {
     }
     return URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL.path
 }()
-let geometryCoordinator = GeometryCoordinator(current: config.geometry, fps: config.fps, autoSize: config.autoSize)
+let geometryCoordinator = GeometryCoordinator(current: config.geometry, fps: config.fps,
+                                               autoSize: config.autoSize, streamScale: config.streamScale)
 
 // Startup order is tuned for latency:
 //   1. listeners first (HTTP page/health answers almost immediately),
@@ -138,7 +142,10 @@ if config.accessCode != nil {
     Log.shared.info("The page asks for the code on first open; old ?k=… links still work too.")
 }
 Log.shared.info("Virtual display \"\(config.displayName)\": \(config.pointWidth)x\(config.pointHeight) pt @\(config.scale)x = " +
-                "\(config.pixelWidth)x\(config.pixelHeight) px, \(config.fps) fps, target \(config.bitrate / 1_000_000) Mb/s")
+                "\(config.pixelWidth)x\(config.pixelHeight) px, \(config.fps) fps, target \(config.streamBitrate / 1_000_000) Mb/s")
+if config.streamScale < 1 {
+    Log.shared.info("Stream scaled: \(config.streamDescription) from \(config.pixelWidth)x\(config.pixelHeight) display pixels")
+}
 Log.shared.info("Log file: \(Log.path) — press Ctrl-C to quit")
 
 // Graceful shutdown: releases the virtual display and ports promptly.
@@ -152,41 +159,53 @@ let shutdown: () -> Void = {
     exit(0)
 }
 
-// Auto-fit reconfiguration: a sole viewer's panel size differs from the running
-// display. Close everything cleanly, then re-exec this same binary with the new
-// geometry. Re-exec keeps the same executable/permissions/TCC identity; clients
-// auto-reconnect in ~0.7 s and receive the new resolution.
-geometryCoordinator.onRestart = { geometry in
-    Log.shared.info("reconfiguring virtual display to \(geometry.description)…")
-    captureTask.cancel()
-    hub.stop()
-    pipeline.stop()
-
-    var newConfig = config
-    newConfig.applyGeometry(geometry)
+// Restart arguments are rebuilt from the full current configuration so auto-fit,
+// low-impact toggles and adaptive fps changes all survive a clean re-exec.
+let makeRestartArguments: (Config) -> [String] = { cfg in
     var args: [String] = [executablePath]
-    args += ["--width", String(newConfig.pointWidth),
-             "--height", String(newConfig.pointHeight),
-             "--scale", String(newConfig.scale),
-             "--fps", String(newConfig.fps),
-             "--bitrate", String(newConfig.bitrate),
-             "--http-port", String(newConfig.httpPort),
-             "--ws-port", String(newConfig.wsPort),
-             "--name", newConfig.displayName]
-    if let code = newConfig.accessCode {
+    // Pass the canonical (pre-sanitize) geometry so the new process re-sanitizes it
+    // for whatever effective fps its runtime conditions resolve to.
+    args += ["--width", String(cfg.sourcePointWidth),
+             "--height", String(cfg.sourcePointHeight),
+             "--scale", String(cfg.sourceScale),
+             "--fps", String(cfg.requestedFps),
+             "--bitrate", String(cfg.bitrate),
+             "--stream-scale", String(cfg.streamScale),
+             "--http-port", String(cfg.httpPort),
+             "--ws-port", String(cfg.wsPort),
+             "--name", cfg.displayName]
+    if let code = cfg.accessCode {
         args += ["--access-code", code]
     } else {
         args += ["--no-token"]
     }
-    if !newConfig.arrangeRightOfMain { args += ["--no-arrange"] }
-    if !newConfig.showsCursor { args += ["--no-cursor"] }
-    args += [newConfig.autoSize ? "--auto-size" : "--no-auto-size"]
-    if newConfig.verbose { args += ["--verbose"] }
+    if !cfg.arrangeRightOfMain { args += ["--no-arrange"] }
+    if !cfg.showsCursor { args += ["--no-cursor"] }
+    args += [cfg.autoSize ? "--auto-size" : "--no-auto-size"]
+    args += [cfg.lowImpact ? "--low-impact" : "--no-low-impact"]
+    args += [cfg.autoLowImpact ? "--auto-low-impact" : "--no-auto-low-impact"]
+    if cfg.verbose { args += ["--verbose"] }
+    return args
+}
+
+// Clean re-exec: stop capture, the streaming hub, encoder and virtual display,
+// then exec the same binary with the new configuration. Re-exec keeps the PID,
+// executable identity and Screen Recording grant; clients auto-reconnect.
+var restartInProgress = false
+let restartProcess: (Config, String) -> Void = { newConfig, reason in
+    guard !restartInProgress else { return }
+    restartInProgress = true
+    Log.shared.info("reconfiguring (\(reason)) → \(newConfig.pointWidth)x\(newConfig.pointHeight) pt " +
+                    "@\(newConfig.scale)x, \(newConfig.fps) fps…")
+    captureTask.cancel()
+    hub.stop()
+    pipeline.stop()
+    let args = makeRestartArguments(newConfig)
 
     Task {
         await capture.stop()
         display.stop()
-        // Keep the log across the exec so auto-fit transitions stay inspectable.
+        // Keep the log across the exec so reconfigurations stay inspectable.
         setenv("SECONDSCREEN_LOG_APPEND", "1", 1)
         let cArgs: [UnsafeMutablePointer<CChar>?] = args.map { strdup($0) } + [nil]
         _ = cArgs.withUnsafeBufferPointer { buffer in
@@ -195,6 +214,56 @@ geometryCoordinator.onRestart = { geometry in
         Log.shared.error("execv failed: \(String(cString: strerror(errno)))")
         exit(127)
     }
+}
+
+// Auto-fit reconfiguration: a sole viewer's panel size differs from the running
+// display. The new process recomputes fps capping and sanitizes geometry for its
+// active conditions.
+geometryCoordinator.onRestart = { geometry, request in
+    var newConfig = config
+    newConfig.applyRequestedGeometry(request)
+    restartProcess(newConfig, "auto-fit to \(geometry.description)")
+}
+
+// Manual low-impact mode from the menu bar: re-resolve effective fps and restart
+// only when fps or sanitized geometry actually changes.
+let handleLowImpactToggle: (Bool) -> Void = { enabled in
+    guard !restartInProgress else { return }
+    var newConfig = config
+    let changed = newConfig.setLowImpact(enabled, conditions: .current)
+    config = newConfig
+    if changed {
+        Log.shared.info("low-impact mode \(enabled ? "on" : "off") — effective \(config.fps) fps")
+        restartProcess(newConfig, "low-impact mode \(enabled ? "on" : "off")")
+    } else {
+        Log.shared.info("low-impact mode \(enabled ? "on" : "off") — stays at \(config.fps) fps")
+    }
+}
+
+// Automatic low-impact cap: react to macOS Low Power Mode and thermal pressure
+// changes while running; restart only when the effective fps/geometry changes.
+let handleRuntimeConditionsChange: () -> Void = {
+    guard !restartInProgress else { return }
+    var newConfig = config
+    let changed = newConfig.refreshRuntimeFps(conditions: .current)
+    config = newConfig
+    if changed {
+        let reason = newConfig.fpsCapReason ?? "system conditions changed"
+        Log.shared.info("adaptive frame rate → \(config.fps) fps (\(reason))")
+        restartProcess(newConfig, "adaptive fps: \(reason)")
+    }
+}
+var conditionObservers: [NSObjectProtocol] = []
+if config.autoLowImpact {
+    let center = NotificationCenter.default
+    conditionObservers.append(center.addObserver(forName: .NSProcessInfoPowerStateDidChange,
+                                                 object: nil, queue: .main) { _ in
+        handleRuntimeConditionsChange()
+    })
+    conditionObservers.append(center.addObserver(forName: ProcessInfo.thermalStateDidChangeNotification,
+                                                 object: nil, queue: .main) { _ in
+        handleRuntimeConditionsChange()
+    })
 }
 
 // Signals: Ctrl-C / SIGTERM / terminal closed.
@@ -217,15 +286,20 @@ if useUI {
     let links = addresses.map {
         MenuBarController.Link(label: $0.label, url: "http://\($0.ip):\(config.httpPort)/")
     }
-    let summary = "\(config.pointWidth)×\(config.pointHeight) @\(config.scale)x · \(config.fps) fps · \(config.bitrate / 1_000_000) Mb/s"
+    let streamNote = config.streamScale < 1 ? " · stream \(String(format: "%.2g", config.streamScale))×" : ""
+    let summary = "\(config.pointWidth)×\(config.pointHeight) @\(config.scale)x · \(config.fps) fps · " +
+                  "\(config.streamBitrate / 1_000_000) Mb/s\(streamNote)"
     let menuBar = MenuBarController(displayName: config.displayName, summary: summary,
-                                    accessCode: config.accessCode, links: links, onQuit: shutdown)
+                                    accessCode: config.accessCode, links: links,
+                                    lowImpact: config.lowImpact,
+                                    onLowImpactChanged: handleLowImpactToggle,
+                                    onQuit: shutdown)
     uiRelay.attach(menuBar)
     menuBar.setClientCount(hub.activeClientCount())
     nsApplication = app
 }
 
-withExtendedLifetime(signalSources) {
+withExtendedLifetime((signalSources, conditionObservers)) {
     if let nsApplication {
         nsApplication.run()
     } else {

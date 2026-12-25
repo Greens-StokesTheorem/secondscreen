@@ -112,7 +112,7 @@ final class StreamPipeline {
 
     init(config: Config) {
         self.config = config
-        self.muxer = FMP4Muxer(width: config.pixelWidth, height: config.pixelHeight, fps: config.fps)
+        self.muxer = FMP4Muxer(width: config.streamPixelWidth, height: config.streamPixelHeight, fps: config.fps)
         self.minInterval = 1.0 / Double(max(config.fps, 1))
     }
 
@@ -128,10 +128,10 @@ final class StreamPipeline {
             guard let self else { return }
             do {
                 let created = try VideoEncoder(
-                    width: self.config.pixelWidth,
-                    height: self.config.pixelHeight,
+                    width: self.config.streamPixelWidth,
+                    height: self.config.streamPixelHeight,
                     fps: self.config.fps,
-                    bitrate: self.config.bitrate,
+                    bitrate: self.config.streamBitrate,
                     callbackQueue: self.queue
                 )
                 created.onConfig = { [weak self] avcC in self?.handleConfig(avcC) }

@@ -282,6 +282,42 @@ bandwidth (0.00 MB window) or active-motion regression (1.20 vs 1.19 Mb/s). Clie
 static/active CPU now tracks the raised headless Edge idle floor (13.0% vs 11.3%
 median); the client remains decode-bound during motion.
 
+## Low-impact / adaptive fps + stream resolution scale (v1.3.0, next steps)
+
+Implemented in the working tree after v1.2.3 (built + unit-tested; no virtual display
+was launched for these steps):
+
+- `RuntimeConditions` + `Config.resolveFps` resolve effective fps to
+  `min(requested, 30)` under manual `--low-impact` or (unless
+  `--no-auto-low-impact`) Low Power Mode / serious-or-critical thermal pressure.
+  `--fps` is now the requested maximum; `fpsCapReason` records why it was capped.
+- Effective fps drives geometry sanitization. Config keeps canonical source geometry
+  (`sourcePointWidth/Height/Scale`) and re-sanitizes on fps changes: 1388×970 @2 fits
+  at 30 fps vs 1224×856 @2 at 60 fps; restart args pass requested fps + source
+  geometry so re-exec re-applies the current conditions cleanly.
+- Menu bar adds **Low-impact mode (30 fps max)** checkbox; toggling or a runtime
+  Low Power/thermal notification calls the shared clean re-exec path only when fps or
+  geometry actually changes, preserving auto-fit, access code, ports and flags.
+- **Stream resolution scale (`--stream-scale 0.25–1.0`, default 1.0):** capture,
+  encoder and fMP4 muxer use even-rounded stream pixels rather than the display backing
+  pixels (`0.5` = 1x dimensions from a 2x display, 4× fewer pixels; `0.75` = 1.5x).
+  Target bitrate scales by pixel area (min 1 Mb/s): 16 Mb/s → 4 Mb/s at 0.5, 9 Mb/s at
+  0.75. Geometry sanitizing checks the display backing ≤4096 px but evaluates the
+  H.264 level-5.1 macroblock budget on stream pixels, so 1366×1024@2 and 1920×1080@2
+  stay native at 60 fps with a 0.5 stream. Capture sets `scalesToFit = true` and
+  `preservesAspectRatio = false` for the <0.1% even-pixel rounding; `hello` reports
+  stream dimensions; auto-fit, low-impact re-resolution, restart args and menu summary
+  preserve/show the scale (WindowServer still composites the full display; the win is
+  capture/encode/network/client decode, so pair with `--low-impact` for compositor
+  load).
+- `scripts/test-config.sh`: **240/240 checks pass** (54 new checks across both steps:
+  Low Power/thermal/manual fps combinations, fps 24/30/120, geometry
+  expansion/contraction, runtime refresh/toggle semantics, restart args, stream
+  dimensions/rounding/clamping, bitrate scaling, stream-budget sanitizer cases and an
+  invariant sweep). Release build links cleanly; page mock tests remain 10/10 and
+  11/11. Live menu/Power Mode toggling and scaled capture need one brief
+  virtual-display session later.
+
 ## Verification checks run after the changes
 
 - `swift scripts/validate.swift` on a recorded live capture: AVFoundation reports
@@ -306,12 +342,15 @@ median); the client remains decode-bound during motion.
   DPR change, pinned overrides, arbitrary panel rotation, partial override ignored, and
   raw portrait/landscape screen-order mismatches in both directions) with zero page
   errors.
-- Config/sanitizer/persistence: `scripts/test-config.sh` passes all 186 pure-logic checks
-  (no app launch/display) covering flags, restart args, ports, access codes, sanitizer
-  device cases (including 1366×1024@2 @60 → 1176×882@2, 390×844@2 → 480×1038@2,
-  small-panel floor 320×240@1 → 800×600@1), an invariant sweep (even dims, side ≤4096,
-  H.264 level-5.1 macroblock budget, aspect <1%), `fromClient` validation, and
-  `AccessCodeStore` save/reuse/trim/invalid-replace/0600/write-failure behavior.
+- Config/sanitizer/persistence/adaptive-fps/stream-scale: `scripts/test-config.sh`
+  passes all 240 pure-logic checks (no app launch/display) covering flags, restart args,
+  ports, access codes, sanitizer device cases (including 1366×1024@2 @60 → 1176×882@2
+  full stream vs native at 0.5 stream, 1920×1080@2 native at 0.5 stream, 390×844@2 →
+  480×1038@2, small-panel floor 320×240@1 → 800×600@1), an invariant sweep (even dims,
+  side ≤4096, H.264 level-5.1 macroblock budget, aspect <1%), `fromClient` validation,
+  `AccessCodeStore` save/reuse/trim/invalid-replace/0600/write-failure behavior,
+  low-impact/Low Power/thermal fps capping, geometry re-sanitization, restart args, and
+  stream-scale dimensions/bitrate/budget.
 - Power assertions: verified via `pmset -g assertions` while a viewer is connected.
 
 ## How to reproduce

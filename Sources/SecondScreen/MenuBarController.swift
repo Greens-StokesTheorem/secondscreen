@@ -13,12 +13,19 @@ final class MenuBarController: NSObject {
     private let statusItem: NSStatusItem
     private let links: [Link]
     private let accessCode: String?
+    private let lowImpact: Bool
+    private let onLowImpactChanged: ((Bool) -> Void)?
     private let onQuit: () -> Void
     private var clientStatusItem: NSMenuItem!
+    private var lowImpactItem: NSMenuItem?
 
-    init(displayName: String, summary: String, accessCode: String?, links: [Link], onQuit: @escaping () -> Void) {
+    init(displayName: String, summary: String, accessCode: String?, links: [Link],
+         lowImpact: Bool = false, onLowImpactChanged: ((Bool) -> Void)? = nil,
+         onQuit: @escaping () -> Void) {
         self.links = links
         self.accessCode = accessCode
+        self.lowImpact = lowImpact
+        self.onLowImpactChanged = onLowImpactChanged
         self.onQuit = onQuit
         self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         super.init()
@@ -58,6 +65,12 @@ final class MenuBarController: NSObject {
             copyCode.target = self
             menu.addItem(copyCode)
         }
+        let impact = NSMenuItem(title: "Low-impact mode (30 fps max)",
+                                action: #selector(toggleLowImpact(_:)), keyEquivalent: "")
+        impact.target = self
+        impact.state = lowImpact ? .on : .off
+        lowImpactItem = impact
+        menu.addItem(impact)
         menu.addItem(.separator())
 
         if links.isEmpty {
@@ -126,6 +139,12 @@ final class MenuBarController: NSObject {
         guard let accessCode else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(accessCode, forType: .string)
+    }
+
+    @objc private func toggleLowImpact(_ sender: NSMenuItem) {
+        let enabled = sender.state != .on
+        sender.state = enabled ? .on : .off
+        onLowImpactChanged?(enabled)
     }
 
     @objc private func openLog() {

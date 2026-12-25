@@ -143,7 +143,10 @@ struct ConfigTests {
         let defaults = Config.parse([])
         expect(defaults.autoSize, "plain launch auto-size on")
         expectGeometry(defaults.geometry, 1194, 834, 2, "default geometry")
-        expect(defaults.fps == 60 && defaults.bitrate == 16_000_000, "default fps/bitrate")
+        expect(defaults.fps == 60 && defaults.requestedFps == 60 && defaults.bitrate == 16_000_000,
+               "default fps/bitrate")
+        expect(!defaults.lowImpact && defaults.autoLowImpact && defaults.fpsCapReason == nil,
+               "default low-impact flags off, auto cap on")
         expect(defaults.httpPort == 8787 && defaults.wsPort == 8788, "default ports")
         expect(defaults.accessCode?.count == 6 && defaults.accessCode?.allSatisfy { $0.isNumber } == true,
                "default access code is 6 digits")
@@ -216,6 +219,106 @@ struct ConfigTests {
         // Clamps.
         expect(Config.parse(["--fps", "5"]).fps == 24, "fps minimum clamp 24")
         expect(Config.parse(["--fps", "500"]).fps == 120, "fps maximum clamp 120")
+        expect(Config.parse(["--fps", "120"]).requestedFps == 120 && Config.parse(["--fps", "120"]).fps == 120,
+               "requested and effective fps both 120 nominally")
+
+        // MARK: Adaptive low-impact fps (Low Power / thermal / manual toggle)
+
+        let lowPower = RuntimeConditions(lowPowerMode: true, thermalHot: false)
+        let hot = RuntimeConditions(lowPowerMode: false, thermalHot: true)
+        let nominal = RuntimeConditions.nominal
+        expect(!nominal.lowPowerMode && !nominal.thermalHot, "nominal conditions are quiet")
+
+        let lp = Config.parse([], conditions: lowPower)
+        expect(lp.fps == 30 && lp.requestedFps == 60 && lp.fpsCapReason == "Low Power Mode",
+               "Low Power Mode caps 60 → 30 fps", "fps=\(lp.fps) reason=\(lp.fpsCapReason ?? "nil")")
+        let hp = Config.parse([], conditions: hot)
+        expect(hp.fps == 30 && hp.requestedFps == 60 && hp.fpsCapReason == "thermal pressure",
+               "serious/critical thermal caps 60 → 30 fps")
+        let lpDisabled = Config.parse(["--no-auto-low-impact"], conditions: lowPower)
+        expect(lpDisabled.fps == 60 && lpDisabled.fpsCapReason == nil,
+               "--no-auto-low-impact keeps 60 fps in Low Power Mode")
+        let lpReenabled = Config.parse(["--no-auto-low-impact", "--auto-low-impact"], conditions: lowPower)
+        expect(lpReenabled.fps == 30 && lpReenabled.autoLowImpact, "--auto-low-impact re-enables cap")
+
+        let manual = Config.parse(["--low-impact"], conditions: nominal)
+        expect(manual.fps == 30 && manual.requestedFps == 60 && manual.lowImpact &&
+               manual.fpsCapReason == "low-impact mode",
+               "--low-impact caps 60 → 30 nominally")
+        let manualOff = Config.parse(["--low-impact", "--no-low-impact"], conditions: nominal)
+        expect(manualOff.fps == 60 && !manualOff.lowImpact && manualOff.fpsCapReason == nil,
+               "--no-low-impact turns manual mode off")
+        let manualInLowPower = Config.parse(["--low-impact", "--no-auto-low-impact"], conditions: lowPower)
+        expect(manualInLowPower.fps == 30 && manualInLowPower.lowImpact &&
+               manualInLowPower.fpsCapReason == "low-impact mode",
+               "manual low-impact works with auto cap disabled")
+        let already30 = Config.parse(["--low-impact", "--fps", "30"], conditions: nominal)
+        expect(already30.fps == 30 && already30.requestedFps == 30 && already30.fpsCapReason == nil,
+               "low-impact with --fps 30 has no cap reason")
+        let low24 = Config.parse(["--low-impact", "--fps", "24"], conditions: nominal)
+        expect(low24.fps == 24 && low24.fpsCapReason == nil, "low-impact keeps --fps 24 at 24")
+        let lp24 = Config.parse(["--fps", "24"], conditions: lowPower)
+        expect(lp24.fps == 24 && lp24.fpsCapReason == nil, "Low Power Mode keeps --fps 24 at 24")
+        let low120 = Config.parse(["--low-impact", "--fps", "120"], conditions: nominal)
+        expect(low120.fps == 30 && low120.requestedFps == 120 && low120.fpsCapReason == "low-impact mode",
+               "low-impact caps --fps 120 to 30")
+
+        // Geometry sanitizer uses the effective fps: 1366x1024@2 fits at 30 fps but
+        // is downscaled at 60 fps; 1388x970@2 expands at 30 and shrinks at 60.
+        let bigLowPower = Config.parse(["--width", "1366", "--height", "1024", "--scale", "2"],
+                                       conditions: lowPower)
+        expectGeometry(bigLowPower.geometry, 1366, 1024, 2, "1366x1024@2 native under Low Power 30 fps")
+        let bigNominal = Config.parse(["--width", "1366", "--height", "1024", "--scale", "2"],
+                                      conditions: nominal)
+        expectGeometry(bigNominal.geometry, 1176, 882, 2, "1366x1024@2 downscaled at 60 fps")
+        let ipadLowPower = Config.parse(["--width", "1388", "--height", "970", "--scale", "2"],
+                                        conditions: lowPower)
+        expectGeometry(ipadLowPower.geometry, 1388, 970, 2, "1388x970@2 fits at 30 fps")
+        let ipadNominal = Config.parse(["--width", "1388", "--height", "970", "--scale", "2"],
+                                       conditions: nominal)
+        expectGeometry(ipadNominal.geometry, 1224, 856, 2, "1388x970@2 downscaled at 60 fps")
+
+        // Runtime re-resolution: entering/leaving Low Power updates fps + geometry.
+        var runtime = Config.parse(["--width", "1388", "--height", "970", "--scale", "2"],
+                                   conditions: lowPower)
+        expect(runtime.fps == 30 && runtime.geometry.pointWidth == 1388, "runtime starts in Low Power 30 fps")
+        let leftLowPower = runtime.refreshRuntimeFps(conditions: nominal)
+        expect(leftLowPower && runtime.fps == 60 && runtime.fpsCapReason == nil,
+               "leaving Low Power restores 60 fps and requests rebuild")
+        expectGeometry(runtime.geometry, 1224, 856, 2, "geometry shrinks to fit 60 fps")
+        let enteredLowPower = runtime.refreshRuntimeFps(conditions: lowPower)
+        expect(enteredLowPower && runtime.fps == 30 && runtime.fpsCapReason == "Low Power Mode",
+               "entering Low Power caps 60 → 30 and requests rebuild")
+        expectGeometry(runtime.geometry, 1388, 970, 2, "geometry re-expands at 30 fps")
+        let thermalHot = runtime.refreshRuntimeFps(conditions: hot)
+        expect(!thermalHot && runtime.fps == 30 && runtime.fpsCapReason == "thermal pressure",
+               "thermal change with unchanged 30 fps only updates cap reason")
+        let stillHot = runtime.refreshRuntimeFps(conditions: hot)
+        expect(!stillHot, "same thermal state does not request repeated rebuilds")
+
+        // Manual menu-bar toggle semantics and change detection.
+        var toggled = Config.parse(["--width", "1194", "--height", "834", "--scale", "2"],
+                                   conditions: nominal)
+        let onChanged = toggled.setLowImpact(true, conditions: nominal)
+        expect(onChanged && toggled.fps == 30 && toggled.lowImpact && toggled.requestedFps == 60,
+               "menu low-impact on changes fps and requests rebuild")
+        let offChanged = toggled.setLowImpact(false, conditions: nominal)
+        expect(offChanged && toggled.fps == 60 && !toggled.lowImpact, "menu low-impact off restores 60")
+        var capped = Config.parse([], conditions: lowPower)
+        let noChange = capped.setLowImpact(true, conditions: lowPower)
+        expect(!noChange && capped.fps == 30 && capped.lowImpact && capped.fpsCapReason == "low-impact mode",
+               "menu toggle while already capped keeps fps, no needless rebuild")
+
+        // Restart-style args: requested fps/flags survive parsing and recompute the cap.
+        let restartLow = Config.parse(["--width", "1194", "--height", "834", "--scale", "2",
+                                       "--fps", "60", "--low-impact", "--auto-low-impact"], conditions: nominal)
+        expect(restartLow.fps == 30 && restartLow.requestedFps == 60 && restartLow.lowImpact,
+               "restart args with --low-impact recompute 30 fps")
+        let restartAutoOff = Config.parse(["--width", "1194", "--height", "834", "--scale", "2",
+                                           "--fps", "60", "--no-low-impact", "--no-auto-low-impact"],
+                                          conditions: lowPower)
+        expect(restartAutoOff.fps == 60 && !restartAutoOff.lowImpact && !restartAutoOff.autoLowImpact,
+               "restart args with --no-auto-low-impact keep 60 in Low Power Mode")
         expect(Config.parse(["--bitrate", "100"]).bitrate == 1_000_000, "bitrate minimum clamp")
         expect(Config.parse(["--bitrate", "999999999"]).bitrate == 80_000_000, "bitrate maximum clamp")
 
@@ -225,6 +328,92 @@ struct ConfigTests {
         expect(Config.parse(["--help"]).showHelp, "--help shows help")
         expect(Config.parse(["--bogus"]).showHelp, "unknown option shows help")
         expect(Config.parse(["--width", "abc"]).pointWidth == 1194, "non-numeric width keeps default")
+
+        // MARK: Stream resolution scale (decoupled from virtual-display backing)
+
+        expect(Config.streamDimension(2448, streamScale: 0.5) == 1224 &&
+               Config.streamDimension(1668, streamScale: 0.5) == 834 &&
+               Config.streamDimension(2388, streamScale: 0.75) == 1792 &&
+               Config.streamDimension(1668, streamScale: 0.75) == 1252 &&
+               Config.streamDimension(2448, streamScale: 1.0) == 2448 &&
+               Config.streamDimension(2448, streamScale: 0.25) == 612,
+               "stream dimensions scale and round to even")
+        expect(Config.streamDimension(2448, streamScale: 0.1) == 612 &&
+               Config.streamDimension(2448, streamScale: 2.0) == 2448 &&
+               Config.streamDimension(2448, streamScale: .nan) == 2448,
+               "stream dimension clamps scale to 0.25...1.0")
+
+        let streamDefault = Config.parse([])
+        expect(streamDefault.streamScale == 1.0 &&
+               streamDefault.streamPixelWidth == streamDefault.pixelWidth &&
+               streamDefault.streamPixelHeight == streamDefault.pixelHeight &&
+               streamDefault.streamBitrate == streamDefault.bitrate,
+               "default stream is full backing pixels and full bitrate")
+        let streamHalf = Config.parse(["--stream-scale", "0.5"])
+        expect(streamHalf.streamScale == 0.5 && streamHalf.pixelWidth == 2388 && streamHalf.pixelHeight == 1668 &&
+               streamHalf.streamPixelWidth == 1194 && streamHalf.streamPixelHeight == 834 &&
+               streamHalf.streamBitrate == 4_000_000 && streamHalf.bitrate == 16_000_000,
+               "0.5 stream scale halves 2x backing to 1x pixels and quarter-area bitrate")
+        let streamThreeQuarter = Config.parse(["--stream-scale", "0.75"])
+        expect(streamThreeQuarter.streamPixelWidth == 1792 && streamThreeQuarter.streamPixelHeight == 1252 &&
+               streamThreeQuarter.streamBitrate == 9_000_000,
+               "0.75 stream scale gives 1.5x pixels and 9 Mb/s target")
+        expect(Config.parse(["--stream-scale", "0.1"]).streamScale == 0.25 &&
+               Config.parse(["--stream-scale", "2"]).streamScale == 1.0 &&
+               Config.parse(["--stream-scale", "nan"]).streamScale == 1.0 &&
+               Config.parse(["--stream-scale"]).streamScale == 1.0,
+               "invalid or missing --stream-scale falls back/clamps")
+        expect(Config.parse(["--bitrate", "1000000", "--stream-scale", "0.25"]).streamBitrate == 1_000_000,
+               "stream bitrate never drops below 1 Mb/s")
+
+        // Sanitizer budget follows stream pixels while the backing display side cap
+        // remains 4096. 1366x1024@2 and 1920x1080@2 fit natively at 60 fps with 0.5x
+        // streams even though full 2x streams would overflow level-5.1 MB/frame.
+        let half1366 = Config.sanitize(pointWidth: 1366, pointHeight: 1024, scale: 2, fps: 60, streamScale: 0.5)
+        expectGeometry(half1366, 1366, 1024, 2, "1366x1024@2 native at 60 fps with 0.5 stream")
+        let half1920 = Config.sanitize(pointWidth: 1920, pointHeight: 1080, scale: 2, fps: 60, streamScale: 0.5)
+        expectGeometry(half1920, 1920, 1080, 2, "1920x1080@2 native at 60 fps with 0.5 stream")
+        let full1920 = Config.sanitize(pointWidth: 1920, pointHeight: 1080, scale: 2, fps: 60)
+        expect(full1920.pointWidth < 1920, "full 2x 1920x1080 stream downscales at 60 fps", full1920.description)
+        let fitHalf = Config.fromClient(screenWidth: 1366, screenHeight: 1024, dpr: 2, fps: 60, streamScale: 0.5)
+        expect(fitHalf?.pointWidth == 1366 && fitHalf?.pointHeight == 1024 && fitHalf?.scale == 2,
+               "fromClient with 0.5 stream keeps 1366x1024@2 at 60 fps")
+        let fitFull = Config.fromClient(screenWidth: 1366, screenHeight: 1024, dpr: 2, fps: 60)
+        expectGeometry(fitFull!, 1176, 882, 2, "fromClient default stream still downscales 1366x1024@2")
+        let explicitHalf = Config.parse(["--stream-scale", "0.5", "--width", "1366", "--height", "1024", "--scale", "2"])
+        expectGeometry(explicitHalf.geometry, 1366, 1024, 2, "explicit 1366x1024@2 with 0.5 stream native")
+        expect(explicitHalf.streamPixelWidth == 1366 && explicitHalf.streamPixelHeight == 1024 &&
+               explicitHalf.streamBitrate == 4_000_000,
+               "explicit 1366x1024@2 with 0.5 stream encodes 1366x1024 at 4 Mb/s")
+        let lowImpactHalf = Config.parse(["--stream-scale", "0.5", "--low-impact", "--width", "1366", "--height", "1024", "--scale", "2"])
+        expect(lowImpactHalf.fps == 30 && lowImpactHalf.geometry.pointWidth == 1366 &&
+               lowImpactHalf.streamPixelWidth == 1366 && lowImpactHalf.streamBitrate == 4_000_000,
+               "low-impact and 0.5 stream compose")
+        let restartHalf = Config.parse(["--width", "1366", "--height", "1024", "--scale", "2",
+                                        "--fps", "60", "--stream-scale", "0.5", "--no-low-impact",
+                                        "--auto-low-impact"], conditions: nominal)
+        expect(restartHalf.streamScale == 0.5 && restartHalf.streamPixelWidth == 1366 &&
+               restartHalf.streamBitrate == 4_000_000 && restartHalf.geometry.pointWidth == 1366,
+               "restart args preserve stream scale and native geometry")
+
+        // Invariant sweep at 0.5 stream: stream macroblocks fit the level-5.1 budget,
+        // display backing sides stay <=4096 and logical dimensions remain even.
+        let streamSweep: [(Int, Int, Int, Int, Double)] = [
+            (1194, 834, 2, 60, 0.5), (1366, 1024, 2, 60, 0.5), (1389, 970, 2, 60, 0.5),
+            (1920, 1080, 2, 60, 0.5), (2560, 1440, 2, 60, 0.5), (1920, 1080, 2, 60, 0.75),
+            (320, 240, 1, 60, 0.5), (970, 1389, 2, 30, 0.5),
+        ]
+        for (w, h, scale, fps, streamScale) in streamSweep {
+            let got = Config.sanitize(pointWidth: w, pointHeight: h, scale: scale, fps: fps, streamScale: streamScale)
+            let sw = Config.streamDimension(got.pixelWidth, streamScale: streamScale)
+            let sh = Config.streamDimension(got.pixelHeight, streamScale: streamScale)
+            let mbW = (sw + 15) / 16, mbH = (sh + 15) / 16
+            let maxMBs = min(36864, Int(floor(983_040.0 / Double(fps))))
+            expect(got.pixelWidth <= 4096 && got.pixelHeight <= 4096 &&
+                   mbW * mbH <= maxMBs && got.pointWidth % 2 == 0 && got.pointHeight % 2 == 0 &&
+                   sw >= 2 && sh >= 2 && sw % 2 == 0 && sh % 2 == 0,
+                   "stream sweep \(w)x\(h)@\(scale) @\(fps) scale \(streamScale) -> \(got.description), stream \(sw)x\(sh)")
+        }
 
         // MARK: AccessCodeStore persistence (file-backed, no app launch)
 

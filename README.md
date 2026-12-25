@@ -93,14 +93,15 @@ open -a SecondScreen
 `SecondScreen` lives in the menu bar (no Dock icon). Its menu shows the access code
 (with **Copy access code**) and bare LAN/Tailscale URLs (click a URL to open it on the
 Mac; "Copy … link" puts the bare URL on the clipboard for the tablet — no `?k=`
-needed), connected-device count, **Open Log** (`/tmp/secondscreen.log`), and
-**Quit SecondScreen**.
+needed), connected-device count, a **Low-impact mode (30 fps max)** toggle,
+**Open Log** (`/tmp/secondscreen.log`), and **Quit SecondScreen**.
 
 To launch with options (fixed access code, starting size, etc.):
 
 ```bash
 open -a SecondScreen --args --access-code maple
 open -a SecondScreen --args --access-code maple --width 834 --height 1194 --auto-size
+open -a SecondScreen --args --low-impact
 ```
 
 (Quit the running instance first; `open` reuses an existing process. Plain `--width`,
@@ -132,7 +133,16 @@ capture supervisor picks it up automatically.
 --auto-size           Fit the virtual display to the tablet's reported panel and
                       rotation (default unless --width/--height/--scale are given)
 --no-auto-size        Keep the --width/--height/--scale geometry fixed
---fps <24-120>        Frame rate (default 60; 30 halves virtual-display/WindowServer load)
+--fps <24-120>        Maximum frame rate (default 60). Effective rate is capped to
+                      min(--fps, 30) by low-impact/Low Power/thermal mode
+--low-impact          Low-impact mode: cap at 30 fps (also a menu-bar toggle)
+--no-low-impact       Turn the manual low-impact toggle off (default)
+--auto-low-impact     Auto-cap to 30 fps in Low Power Mode or serious/critical
+                      thermal pressure (default on)
+--no-auto-low-impact  Disable the automatic Low Power Mode / thermal cap
+--stream-scale <0.25-1.0>
+                      Fraction of display backing pixels captured/encoded (default
+                      1.0); 0.5 = 1x stream from a 2x display, 0.75 = 1.5x
 --bitrate <bps>       H.264 target bitrate (default 16000000 = 16 Mb/s)
 --name <text>         Display name in System Settings (default SecondScreen)
 --no-arrange          Do not place the display to the right of the main one
@@ -164,9 +174,68 @@ SecondScreen --width 1366 --height 1024 --fps 30
 # Lower bandwidth / weaker Wi-Fi (also doubles the resolution budget at 30 fps)
 SecondScreen --fps 30 --bitrate 8000000
 
+# Low-impact mode: 30 fps cap, or ignore Low Power Mode auto-capping
+SecondScreen --low-impact
+SecondScreen --no-auto-low-impact
+
+# 1x-size stream from a 2x display (4× fewer encoded pixels / decode work)
+SecondScreen --stream-scale 0.5
+SecondScreen --stream-scale 0.75 --low-impact
+
 # Fixed simple code for a Home Screen bookmark
 SecondScreen --access-code maple
 ```
+
+### Low-impact & adaptive 30 fps
+
+The remaining motion-time cost is mostly client H.264 decode and virtual-display
+compositing, so SecondScreen can cap the stream at 30 fps:
+
+- **Automatic:** in macOS **Low Power Mode**, or when thermal state is **serious** or
+  **critical**, the effective fps becomes `min(--fps, 30)` (default on; disable with
+  `--no-auto-low-impact`). Low Power Mode and thermal-state changes are observed at
+  runtime; the host cleanly re-execs (same PID, ~0.5 s client reconnect) only when the
+  effective fps or sanitized geometry actually changes.
+- **Manual:** menu-bar icon → **Low-impact mode (30 fps max)**, or launch with
+  `--low-impact` (`--no-low-impact` turns the manual toggle off). Manual mode works
+  even when automatic capping is disabled and is preserved across auto-fit/restarts.
+- `--fps` is the requested maximum; effective fps is `min(requested, 30)` while a cap
+  is active (a custom `--fps 24` stays 24 and is unchanged). The menu summary always
+  shows the effective fps; the menu checkbox reflects the manual toggle (automatic
+  capping still applies when Low Power Mode/thermal pressure triggers it).
+- The geometry sanitizer and auto-fit use the **effective** fps, so 30 fps regains
+  H.264 budget: e.g. 1388×970 @2 fits at 30 fps where 60 fps downscales to 1224×856.
+  The canonical requested panel geometry is preserved and re-sanitized whenever fps
+  changes, so dropping to 30 fps can restore the larger resolution and leaving
+  low-impact re-sanitizes it back for 60 fps.
+- Roughly halves virtual-display refresh, capture/encode work, keyframe bursts and
+  client decode; in profiling, WindowServer CPU during cursor motion on the virtual
+  display was median ~24% at 30 Hz vs ~40% at 60 Hz. Tradeoff: 30 fps motion cadence.
+
+### Stream resolution scale (quality vs decode/bandwidth)
+
+`--stream-scale <0.25-1.0>` (default `1.0`) decouples the captured/encoded stream
+from the virtual display's full backing resolution:
+
+- `0.5` streams a 2x display at **1x pixel dimensions** (4× fewer encoded/decoded
+  pixels); `0.75` gives 1.5x pixels; `1.0` is the full Retina stream. Fractions are
+  clamped to 0.25–1.0 and rounded to even pixel dimensions; screen capture scales the
+  display to fill the frame (<0.1% rounding difference, no pillarbox).
+- The virtual display and window layout stay at full logical/backing resolution, so
+  auto-fit's H.264 budget is evaluated on **stream pixels** while display backing sides
+  remain capped at 4096 px. Examples at 60 fps: `1366×1024 @2` stays native with
+  `--stream-scale 0.5` (stream 1366×1024) instead of downscaling to 1176×882; even
+  `1920×1080 @2` fits natively at 60 fps with a 1920×1080 stream.
+- Target bitrate scales with stream pixel area (minimum 1 Mb/s): a 16 Mb/s setting
+  becomes 4 Mb/s at `0.5` and 9 Mb/s at `0.75`; `--bitrate` sets the base value.
+- Benefits: less ScreenCaptureKit scaling/conversion, encode, network and client decode
+  work — useful for decode-bound iPads or weak Wi-Fi. WindowServer still composites the
+  full virtual display, so combine with `--low-impact`/30 fps (or a 1x display) when
+  main-screen compositor load is the bottleneck.
+- The page receives the stream's actual `videoWidth × videoHeight` in `hello` and
+  letterboxes it with `object-fit: contain`; remote text is softer at lower scales.
+  Auto-fit, low-impact/fps changes, restart args and the menu summary all preserve and
+  show the stream scale and effective target.
 
 ### Auto-fit (any device & rotation)
 
@@ -512,11 +581,14 @@ video dimensions in the dynamic-geometry test (same PID; details in `bench/RESUL
 
 Test tooling lives in `bench/` (`bench/RESULTS.md` documents commands):
 
-- `scripts/test-config.sh` (+ `scripts/test-config.swift`) — pure-logic tests that compile
-  only `Config.swift`: 174 checks covering CLI parsing/defaults, `--auto-size` /
-  `--no-auto-size` / explicit-geometry semantics, restart-style args, ports, access
-  codes, clamps, the geometry sanitizer (device cases + invariant sweep) and
-  `fromClient` validation. No app launch or virtual display needed.
+- `scripts/test-config.sh` (+ `scripts/test-config.swift`) — pure-logic tests that
+  compile `Config.swift` + `AccessCodeStore.swift`: **240 checks** covering CLI
+  parsing/defaults, `--auto-size` / `--no-auto-size` / explicit-geometry semantics,
+  restart-style args, ports, access codes, clamps, the geometry sanitizer (device cases
+  + invariant sweep), `fromClient` validation, access-code file persistence/dedup,
+  adaptive low-impact/Low Power/thermal fps capping with geometry re-sanitization and
+  toggle semantics, and stream-scale dimensions/bitrate/H.264 budget. No app launch or
+  virtual display needed.
 - `bench/launch-bench.mjs` — spawns a binary on test ports 18787/18788 and records
   external wall time + log milestones for launch.
 - `bench/ws-bench.mjs` — measures WebSocket handshake and join→init/keyframe latency.
@@ -585,10 +657,13 @@ Host priority tuning: a short single-display profile showed the host app at 0.4�
 CPU during active cursor motion; the v1.2.1 no-periodic-keyframe experiment was later
 reverted in v1.2.3 (2 s keyframes restored for Safari playback stability), and full
 benchmark tables were not rerun to avoid virtual-display churn. Config/sanitizer/
-persistence logic: `scripts/test-config.sh` passed all **186 checks** with no app
-launch or display creation (including the 1366×1024@2 @60 → 1176×882@2 case,
-small-panel/phone upscale cases, and access-code file persistence, trimming,
-validation, 0600 permissions and write-failure fallback). Mock page tests (code entry
+persistence/adaptive-fps/stream-scale logic: `scripts/test-config.sh` passed all **240
+checks** with no app launch or display creation (including 1366×1024@2 @60 → 1176×882@2
+at full stream vs native 1366×1024@2 at `--stream-scale 0.5`, 1920×1080@2 native at
+0.5 stream, stream bitrate scaling, access-code file persistence, and adaptive
+low-impact cap/re-resolution/restart-args/toggle semantics). Mock page tests still pass
+(code entry 10/10; geometry reporting 11/11). Live menu/Power Mode toggling and scaled
+capture are pending one brief virtual-display test session. Mock page tests (code entry
 10/10, geometry 11/11) validate page JS syntax and behavior but do not exercise real
 iPad MSE decoding; the keyframe/stall-recovery fix needs a live iPad playback check.
 
@@ -601,8 +676,8 @@ item).
 Package.swift
 Sources/VirtualDisplayBridge/   ObjC wrapper + private CGVirtualDisplay declarations
 Sources/SecondScreen/
-  main.swift                    startup ordering, wiring, auto-fit re-exec, signals, menu bar
-  Config.swift                  CLI parsing, defaults, geometry sanitizer / client fit
+  main.swift                    startup ordering, auto-fit/fps re-exec, notifications, menu bar
+  Config.swift                  CLI parsing, sanitizer, adaptive fps, stream scaling
   AccessCodeStore.swift         saves/reuses the default access code across launches
   GeometryCoordinator.swift     dedupes geometry reports and triggers the re-exec
   Log.swift                     stdout + /tmp/secondscreen.log

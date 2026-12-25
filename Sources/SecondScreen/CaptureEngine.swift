@@ -93,8 +93,8 @@ final class CaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate {
         }
 
         let streamConfig = SCStreamConfiguration()
-        streamConfig.width = config.pixelWidth
-        streamConfig.height = config.pixelHeight
+        streamConfig.width = config.streamPixelWidth
+        streamConfig.height = config.streamPixelHeight
         streamConfig.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
         streamConfig.colorSpaceName = CGColorSpace.sRGB
         streamConfig.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(config.fps))
@@ -103,6 +103,9 @@ final class CaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate {
         streamConfig.showsCursor = config.showsCursor
         streamConfig.capturesAudio = false
         streamConfig.scalesToFit = true
+        // Fill the stream frame when stream resolution is scaled (rounding even pixel
+        // dimensions can differ from the display ratio by <0.1%); don't pillarbox.
+        streamConfig.preservesAspectRatio = false
         // A display is fully opaque; let the capture pipeline skip alpha work.
         streamConfig.shouldBeOpaque = true
 
@@ -113,7 +116,8 @@ final class CaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate {
         self.stream = stream
         setRunning(true)
         Log.shared.info("capture started for display \(displayID) at " +
-                        "\(config.pixelWidth)x\(config.pixelHeight) @\(config.fps)Hz")
+                        "\(config.streamPixelWidth)x\(config.streamPixelHeight) @\(config.fps)Hz" +
+                        (config.streamScale < 1 ? " (stream \(String(format: "%.2g", config.streamScale))× of \(config.pixelWidth)x\(config.pixelHeight))" : ""))
     }
 
     func stop() async {

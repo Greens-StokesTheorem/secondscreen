@@ -14,11 +14,51 @@ struct DisplayGeometry: Equatable {
     }
 }
 
+/// System conditions used to decide the effective (possibly low-impact) frame rate.
+/// Injected in tests so Config parsing stays pure and deterministic.
+struct RuntimeConditions: Equatable {
+    var lowPowerMode: Bool
+    var thermalHot: Bool
+
+    init(lowPowerMode: Bool = false, thermalHot: Bool = false) {
+        self.lowPowerMode = lowPowerMode
+        self.thermalHot = thermalHot
+    }
+
+    static let nominal = RuntimeConditions()
+
+    static var current: RuntimeConditions {
+        let state = ProcessInfo.processInfo.thermalState
+        return RuntimeConditions(
+            lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled,
+            thermalHot: state == .serious || state == .critical
+        )
+    }
+}
+
 struct Config {
     var pointWidth = 1194
     var pointHeight = 834
     var scale = 2
+    /// Canonical geometry requested by CLI flags or the latest auto-fit panel report,
+    /// before H.264/WindowServer sanitization. Re-sanitized whenever effective fps
+    /// changes so 30 fps mode can regain resolution lost to the 60 fps budget.
+    var sourcePointWidth = 1194
+    var sourcePointHeight = 834
+    var sourceScale = 2
+    /// Fraction (0.25–1.0) of the display's backing pixels captured and encoded.
+    /// 1.0 = full 2x stream; 0.5 = 1x-size stream from a 2x display (4× fewer pixels).
+    var streamScale = 1.0
+    /// Requested maximum frame rate (from --fps, default 60). `fps` is the effective
+    /// rate after the low-impact / Low Power Mode / thermal cap is applied.
+    var requestedFps = 60
     var fps = 60
+    /// Manual low-impact mode (min(--fps, 30)); toggleable from the menu bar.
+    var lowImpact = false
+    /// Automatically cap to 30 fps in Low Power Mode or serious/critical thermal state.
+    var autoLowImpact = true
+    /// Why `fps` was capped below `requestedFps` (for logs), or nil.
+    var fpsCapReason: String?
     var bitrate = 16_000_000
     var httpPort: UInt16 = 8787
     var wsPort: UInt16 = 8788
@@ -49,7 +89,19 @@ struct Config {
       --auto-size          Fit the virtual display to the tablet's reported panel
                            (default unless --width/--height/--scale are given)
       --no-auto-size       Keep the --width/--height/--scale geometry fixed
-      --fps <24-120>       Frame rate (default 60; 30 halves virtual-display/WindowServer load)
+      --fps <24-120>       Maximum frame rate (default 60). Effective rate is capped to
+                           min(--fps, 30) by low-impact/Low Power/thermal mode
+      --low-impact         Low-impact mode: cap at 30 fps (also a menu-bar toggle)
+      --auto-low-impact    Automatically cap to 30 fps in macOS Low Power Mode or
+                           serious/critical thermal pressure (default on)
+      --no-auto-low-impact Disable the automatic Low Power Mode / thermal cap
+      --stream-scale <0.25-1.0>
+                           Fraction of the virtual display's backing pixels captured
+                           and encoded (default 1.0). 0.5 gives a 1x stream from a 2x
+                           display (4× fewer pixels, softer remote text); 0.75 gives
+                           1.5x. Target bitrate scales with pixel area; auto-fit's
+                           H.264 budget counts stream pixels, so lower scales can fit
+                           larger virtual displays at 60 fps.
       --bitrate <bps>      H.264 target bitrate in bits/sec (default 16000000)
       --name <text>        Display name shown in Displays settings (default SecondScreen)
       --no-arrange         Do not automatically place the display right of the main one
@@ -74,15 +126,22 @@ struct Config {
     limits at the configured fps (≈4.2 MP backing at 60 fps; use --fps 30 for up to
     ≈8.4 MP). Passing any of --width/--height/--scale makes the geometry fixed; add
     --auto-size to keep both an explicit starting geometry and auto-fitting.
+    In macOS Low Power Mode or serious/critical thermal pressure the frame rate is
+    automatically capped at 30 fps (also saves display/WindowServer and client decode
+    work); toggle the manual cap from the menu-bar icon or with --low-impact.
 
     EXAMPLES
       SecondScreen                          # auto-fit; starts at iPad Pro 11" landscape
       SecondScreen --width 834 --height 1194   # fixed portrait
       SecondScreen --width 834 --height 1194 --auto-size   # start portrait, then auto-fit
+      SecondScreen --low-impact              # cap at 30 fps regardless of power state
+      SecondScreen --stream-scale 0.5        # 1x-size stream from a 2x display
       SecondScreen --bitrate 10000000       # lower bandwidth
     """
 
-    static func parse(_ arguments: [String]) -> Config {
+    /// Parses CLI arguments and resolves the effective fps from `conditions`
+    /// (defaults to `.nominal` so unit tests are deterministic; main passes `.current`).
+    static func parse(_ arguments: [String], conditions: RuntimeConditions = .nominal) -> Config {
         var config = Config()
         var index = 0
         var explicitWSPort = false
@@ -112,7 +171,19 @@ struct Config {
             case "--scale":
                 if let v = next(arg), let n = Int(v) { config.scale = n; explicitGeometry = true }
             case "--fps":
-                if let v = next(arg), let n = Int(v) { config.fps = n }
+                if let v = next(arg), let n = Int(v) { config.requestedFps = n }
+            case "--low-impact":
+                config.lowImpact = true
+            case "--no-low-impact":
+                config.lowImpact = false
+            case "--auto-low-impact":
+                config.autoLowImpact = true
+            case "--no-auto-low-impact":
+                config.autoLowImpact = false
+            case "--stream-scale":
+                if let v = next(arg), let n = Double(v), n.isFinite {
+                    config.streamScale = Swift.min(1.0, Swift.max(0.25, n))
+                }
             case "--bitrate":
                 if let v = next(arg), let n = Int(v) { config.bitrate = n }
             case "--http-port":
@@ -152,15 +223,20 @@ struct Config {
             config.autoSize = false
         }
 
-        config.fps = Swift.min(120, Swift.max(24, config.fps))
+        config.sourcePointWidth = config.pointWidth
+        config.sourcePointHeight = config.pointHeight
+        config.sourceScale = config.scale
+        config.requestedFps = Swift.min(120, Swift.max(24, config.requestedFps))
         config.bitrate = Swift.min(80_000_000, Swift.max(1_000_000, config.bitrate))
+        config.refreshFps(conditions: conditions)
 
-        // Sanitize geometry while preserving the requested aspect ratio as far as
-        // H.264 hardware/level and WindowServer limits allow.
-        let geometry = Self.sanitize(pointWidth: config.pointWidth,
-                                      pointHeight: config.pointHeight,
-                                      scale: config.scale,
-                                      fps: config.fps)
+        // Sanitize geometry using the effective fps while preserving the requested
+        // aspect ratio as far as H.264 hardware/level and WindowServer limits allow.
+        let geometry = Self.sanitize(pointWidth: config.sourcePointWidth,
+                                      pointHeight: config.sourcePointHeight,
+                                      scale: config.sourceScale,
+                                      fps: config.fps,
+                                      streamScale: config.streamScale)
         config.pointWidth = geometry.pointWidth
         config.pointHeight = geometry.pointHeight
         config.scale = geometry.scale
@@ -189,10 +265,117 @@ struct Config {
     var pixelHeight: Int { pointHeight * scale }
     var geometry: DisplayGeometry { DisplayGeometry(pointWidth: pointWidth, pointHeight: pointHeight, scale: scale) }
 
+    /// Even stream dimension for a backing-pixel count at the requested stream scale.
+    /// Small rounding can differ from the exact ratio by <0.1%; capture stretches the
+    /// last fraction of a percent to fill the encoder frame.
+    static func streamDimension(_ displayPixels: Int, streamScale: Double) -> Int {
+        let scale = Swift.min(1.0, Swift.max(0.25, streamScale.isFinite ? streamScale : 1.0))
+        let display = Swift.max(2, displayPixels)
+        let raw = Double(display) * scale
+        let even = Swift.max(2, 2 * Int((raw / 2.0).rounded()))
+        return Swift.min(display, even)
+    }
+
+    var streamPixelWidth: Int { Self.streamDimension(pixelWidth, streamScale: streamScale) }
+    var streamPixelHeight: Int { Self.streamDimension(pixelHeight, streamScale: streamScale) }
+
+    /// H.264 target scaled by the stream's pixel area (min 1 Mb/s). At 0.5 scale the
+    /// stream has 1/4 the pixels, so a 16 Mb/s setting targets 4 Mb/s.
+    var streamBitrate: Int {
+        let factor = streamScale * streamScale
+        return Swift.max(1_000_000, Int((Double(bitrate) * factor).rounded()))
+    }
+
     mutating func applyGeometry(_ geometry: DisplayGeometry) {
         pointWidth = geometry.pointWidth
         pointHeight = geometry.pointHeight
         scale = geometry.scale
+    }
+
+    var streamDescription: String {
+        "\(streamPixelWidth)×\(streamPixelHeight) px @ \(String(format: "%.2g", streamScale))× " +
+        "(target \(streamBitrate / 1_000_000) Mb/s)"
+    }
+
+    /// Replaces the canonical requested geometry (e.g. from an auto-fit client
+    /// panel report) and sanitizes it for the current effective fps.
+    mutating func applyRequestedGeometry(_ requested: DisplayGeometry) {
+        sourcePointWidth = requested.pointWidth
+        sourcePointHeight = requested.pointHeight
+        sourceScale = requested.scale
+        applyGeometry(Self.sanitize(pointWidth: sourcePointWidth, pointHeight: sourcePointHeight,
+                                    scale: sourceScale, fps: fps, streamScale: streamScale))
+    }
+
+    /// Re-sanitizes the canonical requested geometry for the current effective fps.
+    mutating func resanitizeForEffectiveFps() {
+        applyGeometry(Self.sanitize(pointWidth: sourcePointWidth, pointHeight: sourcePointHeight,
+                                    scale: sourceScale, fps: fps, streamScale: streamScale))
+    }
+
+    // MARK: - Adaptive low-impact frame rate
+
+    struct FpsResolution: Equatable {
+        let fps: Int
+        let reason: String?
+    }
+
+    /// Effective rate is min(requested, 30) while any cap is active. `--no-low-impact`
+    /// only disables the manual toggle state; automatic caps are controlled separately
+    /// by `autoLowImpact` so the manual toggle keeps working in every configuration.
+    static func resolveFps(requestedFps: Int, lowImpact: Bool, autoLowImpact: Bool,
+                           conditions: RuntimeConditions) -> FpsResolution {
+        let requested = Swift.min(120, Swift.max(24, requestedFps))
+        var reason: String?
+        if lowImpact {
+            reason = "low-impact mode"
+        } else if autoLowImpact && conditions.lowPowerMode {
+            reason = "Low Power Mode"
+        } else if autoLowImpact && conditions.thermalHot {
+            reason = "thermal pressure"
+        }
+        guard let reason else { return FpsResolution(fps: requested, reason: nil) }
+        let capped = Swift.min(requested, 30)
+        return FpsResolution(fps: capped, reason: capped < requested ? reason : nil)
+    }
+
+    /// Recomputes `fps`/`fpsCapReason` without touching geometry.
+    mutating func refreshFps(conditions: RuntimeConditions) {
+        let resolved = Self.resolveFps(
+            requestedFps: requestedFps,
+            lowImpact: lowImpact,
+            autoLowImpact: autoLowImpact,
+            conditions: conditions
+        )
+        fps = resolved.fps
+        fpsCapReason = resolved.reason
+    }
+
+    /// Re-resolves fps and re-sanitizes the current geometry for the effective fps.
+    /// Returns true when effective fps or geometry changed (needs a display/encoder
+    /// rebuild/re-exec). Used by runtime Low Power/thermal notifications.
+    mutating func refreshRuntimeFps(conditions: RuntimeConditions) -> Bool {
+        let previousFps = fps
+        let previousGeometry = geometry
+        refreshFps(conditions: conditions)
+        if fps != previousFps {
+            resanitizeForEffectiveFps()
+        }
+        return fps != previousFps || geometry != previousGeometry
+    }
+
+    /// Applies the menu-bar low-impact toggle, re-resolving fps and sanitizing the
+    /// canonical requested geometry. Returns true when the running display/encoder
+    /// must be rebuilt.
+    mutating func setLowImpact(_ enabled: Bool, conditions: RuntimeConditions) -> Bool {
+        let previousFps = fps
+        let previousGeometry = geometry
+        lowImpact = enabled
+        refreshFps(conditions: conditions)
+        if fps != previousFps {
+            resanitizeForEffectiveFps()
+        }
+        return fps != previousFps || geometry != previousGeometry
     }
 
     // MARK: - Geometry sanitizing / client fitting
@@ -209,8 +392,10 @@ struct Config {
     ///   800×300 came up at the wrong size/scale or failed to set their mode, while
     ///   800×600, 800×480, 640×800 and 640×960 work. Small panels are therefore
     ///   upscaled to a safe geometry instead of the old 640×480 floor.
-    static func sanitize(pointWidth rawWidth: Int, pointHeight rawHeight: Int, scale rawScale: Int, fps: Int) -> DisplayGeometry {
+    static func sanitize(pointWidth rawWidth: Int, pointHeight rawHeight: Int, scale rawScale: Int,
+                         fps: Int, streamScale: Double = 1.0) -> DisplayGeometry {
         let scale = rawScale >= 2 ? 2 : 1
+        let effectiveStreamScale = Swift.min(1.0, Swift.max(0.25, streamScale.isFinite ? streamScale : 1.0))
         let fpsClamped = Swift.min(120, Swift.max(24, fps))
         let w = Double(Swift.max(2, rawWidth))
         let h = Double(Swift.max(2, rawHeight))
@@ -230,9 +415,13 @@ struct Config {
             let (pw, ph) = dimensions(f)
             let pxW = pw * scale
             let pxH = ph * scale
+            // Backing display side cap stays conservative for WindowServer; the H.264
+            // macroblock budget is evaluated on the actual captured/encoded stream.
             guard Double(pxW) <= maxSidePixels, Double(pxH) <= maxSidePixels else { return false }
-            let mbW = (pxW + 15) / 16
-            let mbH = (pxH + 15) / 16
+            let sw = Self.streamDimension(pxW, streamScale: effectiveStreamScale)
+            let sh = Self.streamDimension(pxH, streamScale: effectiveStreamScale)
+            let mbW = (sw + 15) / 16
+            let mbH = (sh + 15) / 16
             return Double(mbW * mbH) <= maxMBsPerFrame
         }
 
@@ -259,13 +448,24 @@ struct Config {
         return DisplayGeometry(pointWidth: pw, pointHeight: ph, scale: scale)
     }
 
-    /// Derives a display geometry from browser-reported panel size (CSS pixels) and
-    /// devicePixelRatio. Picks 2x backing for Retina-class devices, 1x otherwise.
-    static func fromClient(screenWidth: Int, screenHeight: Int, dpr: Double, fps: Int) -> DisplayGeometry? {
+    /// Raw client-requested geometry (before sanitization) from browser panel size
+    /// in CSS pixels + devicePixelRatio. 2x backing for Retina-class devices, else 1x.
+    static func clientRequest(screenWidth: Int, screenHeight: Int, dpr: Double) -> DisplayGeometry? {
         guard screenWidth >= 200, screenHeight >= 200,
               screenWidth <= 20_000, screenHeight <= 20_000,
               dpr.isFinite, dpr >= 0.5, dpr <= 4.0 else { return nil }
         let scale = dpr >= 1.4 ? 2 : 1
-        return sanitize(pointWidth: screenWidth, pointHeight: screenHeight, scale: scale, fps: fps)
+        return DisplayGeometry(pointWidth: screenWidth, pointHeight: screenHeight, scale: scale)
+    }
+
+    /// Derives a sanitized display geometry from browser-reported panel size (CSS
+    /// pixels) and devicePixelRatio at the given fps.
+    static func fromClient(screenWidth: Int, screenHeight: Int, dpr: Double, fps: Int,
+                           streamScale: Double = 1.0) -> DisplayGeometry? {
+        guard let request = clientRequest(screenWidth: screenWidth, screenHeight: screenHeight, dpr: dpr) else {
+            return nil
+        }
+        return sanitize(pointWidth: request.pointWidth, pointHeight: request.pointHeight,
+                        scale: request.scale, fps: fps, streamScale: streamScale)
     }
 }

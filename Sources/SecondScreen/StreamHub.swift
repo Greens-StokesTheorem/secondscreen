@@ -343,8 +343,8 @@ final class StreamHub {
             send(text: [
                 "type": "hello",
                 "name": config.displayName,
-                "width": config.pixelWidth,
-                "height": config.pixelHeight,
+                "width": config.streamPixelWidth,
+                "height": config.streamPixelHeight,
                 "fps": config.fps,
                 "accessCodeRequired": accessCode != nil,
             ], to: client)
