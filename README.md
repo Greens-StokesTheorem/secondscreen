@@ -57,9 +57,10 @@ swift build -c release
 Startup banner prints links for every reachable address, for example:
 
 ```
-LAN [en0]:         http://192.168.1.50:8787/?k=123456
-Tailscale [utun5]: http://100.64.0.10:8787/?k=123456
-Or open the bare URL (no ?k=) on the tablet and type the access code on the page.
+Open one of these on the tablet (Safari/Chrome) and enter access code 123456:
+  LAN [en0]:         http://192.168.1.50:8787/
+  Tailscale [utun5]: http://100.64.0.10:8787/
+The page asks for the code on first open; old ?k=… links still work too.
 ```
 
 On the tablet just open **`http://192.168.1.50:8787/`** (or the Tailscale address
@@ -87,9 +88,10 @@ scripts/build-app.sh --install     # builds dist/SecondScreen.app and copies to 
 open -a SecondScreen
 ```
 
-`SecondScreen` lives in the menu bar (no Dock icon). Its menu shows the access code and
-full LAN/Tailscale URLs (click a URL to open it on the Mac; "Copy … link" puts it on the
-clipboard), connected-device count, **Open Log** (`/tmp/secondscreen.log`), and
+`SecondScreen` lives in the menu bar (no Dock icon). Its menu shows the access code
+(with **Copy access code**) and bare LAN/Tailscale URLs (click a URL to open it on the
+Mac; "Copy … link" puts the bare URL on the clipboard for the tablet — no `?k=`
+needed), connected-device count, **Open Log** (`/tmp/secondscreen.log`), and
 **Quit SecondScreen**.
 
 To launch with options (fixed access code, starting size, etc.):
@@ -491,6 +493,12 @@ Test tooling lives in `bench/` (`bench/RESULTS.md` documents commands):
   code prompt, wrong-code error/retry, correct-code active start, `?k=` passive prewarm
   + tap, stale `?k=` fallback, alphanumeric codes, `?autostart=1` not bypassing a code,
   and `--no-token` skipping the prompt (`bench/results/v2-code-entry.json`).
+- `bench/geometry-report-test.mjs` — no virtual display needed: same mock-server setup
+  verifies the page's geometry messages side of auto-fit — join geometry from
+  `screen.width/height × devicePixelRatio`, unchanged resize ignored, rotation sends one
+  debounced `geometry` message, reconnect re-reports current geometry, DPR change on
+  resize, URL `gw/gh/gdpr` overrides pinning geometry, and partial overrides ignored
+  (`bench/results/v2-geometry-report.json`).
 - `bench/legacy-client-test.mjs` — serves the **v1 page** from the baseline binary
   against the new server to verify backward compatibility (set `LEGACY_WS_PORT=18788`
   to target a test host on 18787/18788; the v1 page sends no geometry).
@@ -518,7 +526,14 @@ Access-code entry: `bench/code-entry-test.mjs` passed all 8 steps (bare URL prom
 no WebSocket opened, wrong code error + prompt retained without reconnect, correct code
 active join + start, `?k=` passive prewarm + tap activation, stale `?k=` fallback, alpha
 code entry, `?autostart=1` not bypassing the code, and `--no-token` skipping the prompt)
-with zero page errors.
+with zero page errors. Geometry reporting: `bench/geometry-report-test.mjs` passed all
+8 steps (join geometry 1194×834@2, unchanged resize ignored, rotation → one debounced
+geometry message in ~360 ms, reconnect re-report, DPR change, pinned overrides,
+1389×842@2 → 842×1389@2 rotation, partial override ignored) with zero page errors.
+Host priority/keyframe tuning: a short single-display profile showed the host app at
+0.4–3.7% CPU and exactly **1 keyframe** (the warm anchor) during active cursor motion
+(periodic keyframes gone); full benchmark tables were not rerun to avoid virtual-display
+churn.
 
 Run host apps with `SECONDSCREEN_NO_UI=1` for headless automation (skips the menu-bar
 item).

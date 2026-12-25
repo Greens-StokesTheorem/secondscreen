@@ -1,0 +1,86 @@
+{
+  "ok": true,
+  "steps": [
+    {
+      "step": "join-reports-screen-geometry",
+      "ok": true,
+      "joinGeometry": {
+        "width": 1194,
+        "height": 834,
+        "dpr": 2
+      },
+      "geometryMessages": 0
+    },
+    {
+      "step": "unchanged-resize-is-ignored",
+      "ok": true,
+      "geometryMessages": 0
+    },
+    {
+      "step": "rotation-sends-one-debounced-geometry",
+      "ok": true,
+      "rotateMs": 363,
+      "count": 1,
+      "geometry": {
+        "width": 834,
+        "height": 1194,
+        "dpr": 2
+      }
+    },
+    {
+      "step": "reconnect-reports-current-geometry",
+      "ok": true,
+      "oldId": 1,
+      "newId": 2,
+      "joinGeometry": {
+        "width": 834,
+        "height": 1194,
+        "dpr": 2
+      }
+    },
+    {
+      "step": "dpr-change-reports-geometry",
+      "ok": true,
+      "count": 1,
+      "geometry": {
+        "width": 834,
+        "height": 1194,
+        "dpr": 1.5
+      }
+    },
+    {
+      "step": "url-overrides-pin-geometry",
+      "ok": true,
+      "joinGeometry": {
+        "width": 1389,
+        "height": 842,
+        "dpr": 2
+      },
+      "geometryMessages": 0
+    },
+    {
+      "step": "arbitrary-panel-rotates-geometry",
+      "ok": true,
+      "joinGeometry": {
+        "width": 1389,
+        "height": 842,
+        "dpr": 2
+      },
+      "rotated": {
+        "width": 842,
+        "height": 1389,
+        "dpr": 2
+      }
+    },
+    {
+      "step": "partial-override-is-ignored",
+      "ok": true,
+      "joinGeometry": {
+        "width": 1024,
+        "height": 768,
+        "dpr": 2
+      }
+    }
+  ],
+  "pageErrors": []
+}

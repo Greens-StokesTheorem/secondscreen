@@ -53,6 +53,11 @@ final class MenuBarController: NSObject {
                                   action: nil, keyEquivalent: "")
         codeItem.isEnabled = false
         menu.addItem(codeItem)
+        if accessCode != nil {
+            let copyCode = NSMenuItem(title: "Copy access code", action: #selector(copyAccessCode(_:)), keyEquivalent: "")
+            copyCode.target = self
+            menu.addItem(copyCode)
+        }
         menu.addItem(.separator())
 
         if links.isEmpty {
@@ -115,6 +120,12 @@ final class MenuBarController: NSObject {
         guard let text = sender.representedObject as? String else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    @objc private func copyAccessCode(_ sender: NSMenuItem) {
+        guard let accessCode else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(accessCode, forType: .string)
     }
 
     @objc private func openLog() {

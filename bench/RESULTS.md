@@ -163,6 +163,38 @@ alphanumeric code entry, `?autostart=1` not bypassing a missing code, and `--no-
 skipping the prompt (`bench/results/v2-code-entry.json`, all 8 steps passed, zero page
 errors).
 
+The page-side half of auto-fit is likewise tested without a virtual display by
+`bench/geometry-report-test.mjs` (same mock server + headless Edge/CDP): join carries
+1194×834@2, unchanged resize events are ignored, rotation sends exactly one debounced
+`geometry` message in ~360 ms, reconnect re-reports the rotated geometry, a DPR change
+reports the new ratio on resize, `?gw=&gh=&gdpr=` overrides pin geometry across rotation,
+an arbitrary 1389×842@2 panel reports its own geometry and rotates to 842×1389@2, and a
+partial override is ignored (`bench/results/v2-geometry-report.json`, all 8 steps
+passed, zero page errors).
+
+## Host responsiveness tuning (v1.2.1)
+
+A real iPad session log (12:23–12:27) showed continuous small screen changes (~18 fps of
+small P-frames, ~0.47 Mb/s) where the encoder's periodic 2-second keyframes accounted for
+more than half the traffic as ~330 KB bursts. Changes for host/main-screen responsiveness:
+
+- **No periodic keyframes:** `MaxKeyFrameInterval`/`Duration` are now a 10-minute safety
+  net; keyframes are produced only for the warm anchor and on join/resync (`forceKey`).
+- **Priority:** capture, pipeline, encode, and server queues run at `userInitiated`
+  instead of `userInteractive`, so video work yields to WindowServer/UI.
+- **Opaque capture:** `SCStreamConfiguration.shouldBeOpaque = true` for display frames.
+- **Client stat fix:** `framesInWindow` is incremented for media frames again, so the HUD
+  and `stats` messages report real fps instead of always 0.
+
+Quick single-display profile from a clean test host (headless WS viewer, no decode):
+host app CPU 0.4–3.7% (of one core), and during 3.5 s of cursor motion on the virtual
+display the client received 172 frames / 550 KB with exactly **1 keyframe** (the warm
+anchor), versus 3 keyframes / 1.49 MB in the equivalent pre-change run. WindowServer
+measurements were noisy because `mds_stores` (Spotlight) was pegging ~100% of a core on
+this Mac throughout; in the 30 Hz run (`--fps 30`) WindowServer during cursor motion was
+median ~24% versus ~40% at 60 Hz, so `--fps 30` remains the recommendation on a loaded
+Mac. Full benchmark tables above were not rerun to avoid live virtual-display churn.
+
 ## Verification checks run after the changes
 
 - `swift scripts/validate.swift` on a recorded live capture: AVFoundation reports
@@ -181,6 +213,10 @@ errors).
 - Auth & code entry: HTTP `/` serves the viewer page without `?k=` (the page asks for
   the code); WebSocket bad-code still returns "Invalid access code" and closes;
   `bench/code-entry-test.mjs` passes all 8 prompt/retry/legacy-link/no-token checks with
+  zero page errors.
+- Geometry reporting: `bench/geometry-report-test.mjs` passes all 8 CDP emulation checks
+  (join geometry, resize dedupe, one debounced rotation message, reconnect re-report,
+  DPR change, pinned overrides, arbitrary panel rotation, partial override ignored) with
   zero page errors.
 - Power assertions: verified via `pmset -g assertions` while a viewer is connected.
 
@@ -215,8 +251,10 @@ node bench/edge-floor.mjs    # headless Edge idle floor for context
 node bench/browser-resume.mjs 'http://127.0.0.1:8787/?k=123456&autostart=1&gw=1194&gh=834&gdpr=2'
 node bench/legacy-client-test.mjs
 
-# 7. In-page access-code entry (mock server + headless Edge; no virtual display needed)
+# 7. In-page access-code entry + geometry reporting (mock server + headless Edge; no
+#    virtual display needed)
 node bench/code-entry-test.mjs bench/results/v2-code-entry.json
+node bench/geometry-report-test.mjs bench/results/v2-geometry-report.json
 
 # 8. Dynamic auto-fit / --no-auto-size (test host on 18787/18788; creates virtual displays)
 SECONDSCREEN_NO_UI=1 SECONDSCREEN_LOG=/tmp/geom-test.log SECONDSCREEN_VIRTUAL_SERIAL=17 \

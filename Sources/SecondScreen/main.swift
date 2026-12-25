@@ -112,17 +112,17 @@ let captureTask = Task.detached(priority: .userInitiated) {
 }
 
 // Fast parallel probes; capture is already starting/running while this waits ≤80 ms.
-let codeSuffix = config.accessCode.map { "?k=\($0)" } ?? ""
 let addresses = NetInfo.reachableAddresses(port: config.httpPort, timeoutMS: 80)
-Log.shared.info("Open one of these on the tablet (Safari/Chrome):")
+let codeHint = config.accessCode.map { " and enter access code \($0)" } ?? ""
+Log.shared.info("Open one of these on the tablet (Safari/Chrome)\(codeHint):")
 if addresses.isEmpty {
-    Log.shared.info("  http://<mac-ip>:\(config.httpPort)/\(codeSuffix)")
+    Log.shared.info("  http://<mac-ip>:\(config.httpPort)/")
 }
 for address in addresses {
-    Log.shared.info("  \(address.label) [\(address.interface)]: http://\(address.ip):\(config.httpPort)/\(codeSuffix)")
+    Log.shared.info("  \(address.label) [\(address.interface)]: http://\(address.ip):\(config.httpPort)/")
 }
 if config.accessCode != nil {
-    Log.shared.info("Or open the bare URL (no ?k=) on the tablet and type the access code on the page.")
+    Log.shared.info("The page asks for the code on first open; old ?k=… links still work too.")
 }
 Log.shared.info("Virtual display \"\(config.displayName)\": \(config.pointWidth)x\(config.pointHeight) pt @\(config.scale)x = " +
                 "\(config.pixelWidth)x\(config.pixelHeight) px, \(config.fps) fps, target \(config.bitrate / 1_000_000) Mb/s")
@@ -202,7 +202,7 @@ if useUI {
     let app = NSApplication.shared
     app.setActivationPolicy(.accessory)
     let links = addresses.map {
-        MenuBarController.Link(label: $0.label, url: "http://\($0.ip):\(config.httpPort)/\(codeSuffix)")
+        MenuBarController.Link(label: $0.label, url: "http://\($0.ip):\(config.httpPort)/")
     }
     let summary = "\(config.pointWidth)×\(config.pointHeight) @\(config.scale)x · \(config.fps) fps · \(config.bitrate / 1_000_000) Mb/s"
     let menuBar = MenuBarController(displayName: config.displayName, summary: summary,
