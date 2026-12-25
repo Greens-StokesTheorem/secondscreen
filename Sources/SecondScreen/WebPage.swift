@@ -293,6 +293,16 @@ enum WebPage {
   let queue = [];
   let waitingForKey = true;
   let appendErrorLogged = false;
+  // One hard catch-up seek per media session (from the primed anchor or after a
+  // sync/reset); afterwards use gentle playbackRate catch-up and reserve seeking
+  // for large drift so Safari is not forced to re-seek the decoder constantly.
+  let caughtUp = false;
+  // Playback stall recovery: if currentTime stops advancing while future frames
+  // are buffered (a decoder/MSE hiccup, not a static idle screen), nudge playback
+  // once and then reset the MediaSource + request a fresh keyframe.
+  let lastProgressCt = 0;
+  let lastProgressAt = performance.now();
+  let stallAttempts = 0;
 
   let framesInWindow = 0;
   let bytesInWindow = 0;
@@ -410,6 +420,10 @@ enum WebPage {
     queue = [];
     waitingForKey = true;
     appendErrorLogged = false;
+    caughtUp = false;
+    lastProgressCt = 0;
+    lastProgressAt = performance.now();
+    stallAttempts = 0;
   }
 
   function createMediaSource() {
@@ -559,15 +573,54 @@ enum WebPage {
     const end = ranges.end(ranges.length - 1);
     const start = ranges.start(ranges.length - 1);
     if (end <= start) return;
+
+    // Detect a genuine decode stall: playing with data ahead but currentTime stuck.
+    if (userStarted && !document.hidden && video.readyState >= 2) {
+      const now = performance.now();
+      if (video.currentTime > lastProgressCt + 0.0005) {
+        lastProgressCt = video.currentTime;
+        lastProgressAt = now;
+        stallAttempts = 0;
+      } else if (end - video.currentTime > 0.2 && now - lastProgressAt > 1500) {
+        lastProgressAt = now;
+        stallAttempts++;
+        if (stallAttempts === 1) {
+          macLog('playback stalled with ' + (end - video.currentTime).toFixed(2) + ' s buffered; nudging', 'info');
+          try { video.currentTime = Math.max(start, end - 0.04); } catch (_) {}
+          video.play().catch(() => {});
+        } else {
+          macLog('playback stalled again; resetting MSE and requesting keyframe', 'error');
+          resetMedia();
+          createMediaSource();
+          send({ type: 'sync' });
+          return;
+        }
+      }
+    }
+
     const lag = end - video.currentTime;
-    if (lag > 0.18) {
-      // Also covers the primed start burst (0.25 s): jump close to live so the next
-      // real screen change is shown within a frame instead of replaying the primer.
+    const jumpToLive = () => {
       const target = Math.max(start, end - 0.04);
       try { video.currentTime = target; } catch (_) {}
       video.playbackRate = 1.0;
-    } else if (lag > 0.07) {
-      video.playbackRate = 1.08;
+    };
+    if (!caughtUp) {
+      // Covers the primed start burst (~0.25 s) and a fresh resync: jump close to
+      // live once so the next real screen change is shown within a frame.
+      caughtUp = true;
+      if (lag > 0.12) {
+        jumpToLive();
+        if (video.paused && !document.hidden) video.play().catch(() => {});
+        return;
+      }
+    }
+    if (lag > 0.75) {
+      // Large drift (e.g. after a long static stretch or Wi-Fi hiccup): seek to live.
+      jumpToLive();
+    } else if (lag > 0.25) {
+      video.playbackRate = 1.15;
+    } else if (lag > 0.10) {
+      video.playbackRate = 1.06;
     } else {
       video.playbackRate = 1.0;
     }

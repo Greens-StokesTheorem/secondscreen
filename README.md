@@ -341,13 +341,15 @@ inherit a stale remembered mode from another size or orientation.
   low-latency mode dropped forced keyframes under join/leave churn (delaying warm
   anchors by 300 ms–1 s); the real-time mode is drop-free in the final benchmarks. The
   encoder PTS is a contiguous frame counter (not wall time) and the MP4 timeline is
-  produced by `FMP4Muxer`. Keyframes are emitted only when needed (warm anchor, new
-  viewer join, client resync) instead of every 2 s — in real sessions with small
-  continuous screen changes those periodic keyframes were over half the traffic and
-  caused avoidable encode/network bursts. Capture and encoding run at `userInitiated`
-  QoS so they yield to WindowServer/UI on the main display, and ScreenCaptureKit uses
-  its opaque-frame path (`shouldBeOpaque`). If the main display still feels busy on a
-  loaded Mac, `--fps 30` roughly halves virtual-display composition and encode cost.
+  produced by `FMP4Muxer`. Keyframes are emitted for the warm anchor, on join/resync,
+  and at least every **2 s of the encoded media timeline** (frame-count based, so a
+  sparse idle stream barely triggers any). Periodic keyframes are deliberately kept:
+  iPad Safari's MSE needs a recent random-access frame to seek after buffer eviction
+  or latency catch-up, otherwise playback could stall until the next reconnect.
+  Capture and encoding run at `userInitiated` QoS so they yield to WindowServer/UI on
+  the main display, and ScreenCaptureKit uses its opaque-frame path (`shouldBeOpaque`).
+  If the main display still feels busy on a loaded Mac, `--fps 30` roughly halves
+  virtual-display composition and encode cost.
 - **Muxer** (`FMP4Muxer.swift`): minimal fragmented MP4: `ftyp+moov` init segment with an
   `avc1` sample entry + `avcC` + `mvex/trex`; one `moof+mdat` per frame with a single
   sample. Browsers feed it to MSE in `sequence` mode.
@@ -456,10 +458,15 @@ Text server→browser: `{"type":"hello",...}`, `{"type":"error","message":…}`,
 - MSE setup (`MediaSource` or `ManagedMediaSource`), `sequence` mode, a queued append
   pump, queue limit 80 (for the anchor burst), queue-overflow resync (`sync`), and
   automatic reconnect on close/visibility change.
-- Latency control at 10 Hz: jumps forward to `end - 40 ms` when buffer lead exceeds
-  180 ms, plays at 1.08× when 70 ms+ behind, otherwise 1×. `onUpdateEnd` calls tune
-  immediately; a play kick handles Chromium/WebKit leaving a fresh MSE at
+- Latency control at 10 Hz: one hard catch-up to `end - 40 ms` per media session (for
+  the primed start burst / after a resync); afterwards gentle `playbackRate` catch-up
+  (1.06× above 100 ms lead, 1.15× above 250 ms), seeking only when drift exceeds
+  750 ms. Avoiding repeated MSE seeks keeps Safari's decoder stable. `onUpdateEnd`
+  calls tune immediately; a play kick handles Chromium/WebKit leaving a fresh MSE at
   `readyState 1, paused=false`.
+- Stall recovery: while playing with future frames buffered, if `currentTime` stops
+  advancing for ~1.5 s it nudges playback once; if it stalls again it resets the MSE
+  and sends `sync` so the host forces a fresh keyframe.
 - CPU: playback starts only when activated (or `?autostart=1`); HUD DOM updates only
   while visible; tune is a no-op until activated; visible HUD/overlay layers use
   `display:none` when hidden so no backdrop-blur compositor work lingers.
@@ -566,13 +573,16 @@ debounced geometry message in ~360 ms, reconnect re-report, DPR change, pinned
 overrides, 1389×842@2 → 842×1389@2 rotation, partial override ignored, and raw
 fixed-portrait/fixed-landscape screen reports corrected from viewport orientation in
 both directions) with zero page errors.
-Host priority/keyframe tuning: a short single-display profile showed the host app at
-0.4–3.7% CPU and exactly **1 keyframe** (the warm anchor) during active cursor motion
-(periodic keyframes gone); full benchmark tables were not rerun to avoid virtual-display
-churn. Config/sanitizer/persistence logic: `scripts/test-config.sh` passed all **186
-checks** with no app launch or display creation (including the 1366×1024@2 @60 →
-1176×882@2 case, small-panel/phone upscale cases, and access-code file persistence,
-trimming, validation, 0600 permissions and write-failure fallback).
+Host priority tuning: a short single-display profile showed the host app at 0.4–3.7%
+CPU during active cursor motion; the v1.2.1 no-periodic-keyframe experiment was later
+reverted in v1.2.3 (2 s keyframes restored for Safari playback stability), and full
+benchmark tables were not rerun to avoid virtual-display churn. Config/sanitizer/
+persistence logic: `scripts/test-config.sh` passed all **186 checks** with no app
+launch or display creation (including the 1366×1024@2 @60 → 1176×882@2 case,
+small-panel/phone upscale cases, and access-code file persistence, trimming,
+validation, 0600 permissions and write-failure fallback). Mock page tests (code entry
+10/10, geometry 11/11) validate page JS syntax and behavior but do not exercise real
+iPad MSE decoding; the keyframe/stall-recovery fix needs a live iPad playback check.
 
 Run host apps with `SECONDSCREEN_NO_UI=1` for headless automation (skips the menu-bar
 item).

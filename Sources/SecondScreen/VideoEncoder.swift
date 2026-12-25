@@ -82,13 +82,13 @@ final class VideoEncoder {
         set(kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality, kCFBooleanTrue)
         set(kVTCompressionPropertyKey_H264EntropyMode, kVTH264EntropyMode_CABAC)
         set(kVTCompressionPropertyKey_ExpectedFrameRate, NSNumber(value: fps))
-        // Do not emit periodic keyframes: new/behind clients already trigger an
-        // immediate forced keyframe, and the warm anchor starts with one. Periodic
-        // keyframes were ~330 KB bursts every few seconds during continuous small
-        // screen changes (over half the traffic in a real idle-ish session) and added
-        // avoidable encode/network bursts. A 10-minute safety net remains.
-        set(kVTCompressionPropertyKey_MaxKeyFrameInterval, NSNumber(value: fps * 600))
-        set(kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, NSNumber(value: 600))
+        // Keep a keyframe at least every 2 s of the encoded media timeline. They are
+        // required for reliable MSE random access on iPad Safari: buffer eviction and
+        // latency catch-up seeks need a recent sync frame, otherwise playback can
+        // stall until the next forced keyframe/reconnect. In sparse idle streams PTS
+        // advances per encoded frame, so this costs nearly nothing while static.
+        set(kVTCompressionPropertyKey_MaxKeyFrameInterval, NSNumber(value: fps * 2))
+        set(kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, NSNumber(value: 2))
         set(kVTCompressionPropertyKey_AverageBitRate, NSNumber(value: bitrate))
         // Hard ceiling so a screen change cannot burst far past what the link can carry.
         let bytesPerSecond = Double(bitrate) * 1.5 / 8.0

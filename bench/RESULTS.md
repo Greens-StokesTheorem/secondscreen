@@ -200,8 +200,10 @@ A real iPad session log (12:23–12:27) showed continuous small screen changes (
 small P-frames, ~0.47 Mb/s) where the encoder's periodic 2-second keyframes accounted for
 more than half the traffic as ~330 KB bursts. Changes for host/main-screen responsiveness:
 
-- **No periodic keyframes:** `MaxKeyFrameInterval`/`Duration` are now a 10-minute safety
-  net; keyframes are produced only for the warm anchor and on join/resync (`forceKey`).
+- **No periodic keyframes (v1.2.1 experiment, reverted in v1.2.3):**
+  `MaxKeyFrameInterval`/`Duration` were briefly a 10-minute safety net; v1.2.3 restored
+  2 s timeline keyframes because iPad Safari MSE stalls/freezes when long-GOP streams
+  have no recent random-access frame for seeks/eviction (see below).
 - **Priority:** capture, pipeline, encode, and server queues run at `userInitiated`
   instead of `userInteractive`, so video work yields to WindowServer/UI.
 - **Opaque capture:** `SCStreamConfiguration.shouldBeOpaque = true` for display frames.
@@ -211,11 +213,36 @@ more than half the traffic as ~330 KB bursts. Changes for host/main-screen respo
 Quick single-display profile from a clean test host (headless WS viewer, no decode):
 host app CPU 0.4–3.7% (of one core), and during 3.5 s of cursor motion on the virtual
 display the client received 172 frames / 550 KB with exactly **1 keyframe** (the warm
-anchor), versus 3 keyframes / 1.49 MB in the equivalent pre-change run. WindowServer
-measurements were noisy because `mds_stores` (Spotlight) was pegging ~100% of a core on
-this Mac throughout; in the 30 Hz run (`--fps 30`) WindowServer during cursor motion was
-median ~24% versus ~40% at 60 Hz, so `--fps 30` remains the recommendation on a loaded
-Mac. Full benchmark tables above were not rerun to avoid live virtual-display churn.
+anchor), versus 3 keyframes / 1.49 MB in the equivalent pre-change run. That
+no-periodic-keyframe configuration later showed random stream freezes on the real iPad
+and was reverted in v1.2.3. WindowServer measurements were noisy because `mds_stores`
+(Spotlight) was pegging ~100% of a core on this Mac throughout; in the 30 Hz run
+(`--fps 30`) WindowServer during cursor motion was median ~24% versus ~40% at 60 Hz, so
+`--fps 30` remains the recommendation on a loaded Mac. Full benchmark tables above were
+not rerun to avoid live virtual-display churn.
+
+## Safari playback reliability (v1.2.3)
+
+Real-session logs from the v1.2.2 build (iPad at 192.168.1.51, 1224×856 @2) showed
+healthy host capture/encoding and TCP delivery with zero server drops, yet the client
+would periodically reload/reconnect after stalling; `[pipeline]` showed `keyframes=0`
+for minutes of continuous ~57 fps streaming after the warm anchor. Two likely causes
+were addressed:
+
+1. **Periodic keyframes restored:** `MaxKeyFrameInterval = fps*2` and
+   `MaxKeyFrameIntervalDuration = 2` (encoded-frame timeline). Long-GOP streams have no
+   random-access frame once the warm anchor ages out of Safari's MSE buffer, so buffer
+   eviction or latency seeking can stall until a fresh keyframe; in sparse idle streams
+   frame-count time barely advances so the cost stays near zero, while continuous
+   motion gets a keyframe about every 2 s.
+2. **Less aggressive seeking + stall recovery (`WebPage.swift`):** tune now does one
+   hard catch-up to `end - 40 ms` per media session (anchor/resync), then uses gentle
+   1.06×/1.15× playbackRate catch-up and only seeks on >750 ms drift. If `currentTime`
+   stops advancing for ~1.5 s while >0.2 s of future data is buffered, the page nudges
+   playback once, then resets MSE and sends `sync` so the host forces a keyframe
+   (`browser [...]` log lines expose this if it happens). Mock tests validate page
+   loading/syntax and protocol behavior but do not decode video; a live iPad check is
+   needed to confirm the freezes are gone.
 
 ## Verification checks run after the changes
 
