@@ -190,7 +190,9 @@ passed, zero page errors).
   landscape or portrait. Some iPad configurations report `screen.width/height` in fixed
   portrait order even when held landscape; this prevented the host from permanently
   fitting the virtual display as vertical. Verified in both mismatch directions via CDP
-  emulation in `geometry-report-test.mjs` (no virtual display).
+  emulation in `geometry-report-test.mjs` (no virtual display). The real reported case
+  (raw `970x1389@2` in a landscape viewport) sanitizes to 1224×856@2 at 60 fps
+  (1388×970@2 at 30 fps) and is covered in `test-config.swift`.
 
 ## Host responsiveness tuning (v1.2.1)
 
@@ -239,7 +241,7 @@ Mac. Full benchmark tables above were not rerun to avoid live virtual-display ch
   DPR change, pinned overrides, arbitrary panel rotation, partial override ignored, and
   raw portrait/landscape screen-order mismatches in both directions) with zero page
   errors.
-- Config/sanitizer/persistence: `scripts/test-config.sh` passes all 182 pure-logic checks
+- Config/sanitizer/persistence: `scripts/test-config.sh` passes all 186 pure-logic checks
   (no app launch/display) covering flags, restart args, ports, access codes, sanitizer
   device cases (including 1366×1024@2 @60 → 1176×882@2, 390×844@2 → 480×1038@2,
   small-panel floor 320×240@1 → 800×600@1), an invariant sweep (even dims, side ≤4096,

@@ -62,6 +62,13 @@ struct ConfigTests {
         expectSanitize(390, 844, 2, 60, 480, 1038, 2)
         expectSanitize(844, 390, 2, 60, 1038, 480, 2)
 
+        // Real iPad report seen in the field: raw screen.width/height 970x1389 @2
+        // while the viewport/orientation was landscape 1389x842. Both orientations
+        // sanitize consistently at 60 fps (same 1224x856 / 856x1224 backing budget).
+        expectSanitize(1389, 970, 2, 60, 1224, 856, 2, "landscape-oriented 970x1389 panel @60")
+        expectSanitize(970, 1389, 2, 60, 856, 1224, 2, "portrait-oriented 970x1389 panel @60")
+        expectSanitize(1389, 970, 2, 30, 1388, 970, 2, "landscape-oriented 970x1389 panel @30")
+
         // Scale normalization: scale values >= 2 become 2x, anything else 1x.
         expectSanitize(800, 600, 3, 60, 800, 600, 2)
         expectSanitize(800, 600, 0, 60, 800, 600, 1)
@@ -113,6 +120,7 @@ struct ConfigTests {
             (1024, 768, 3.0, 1024, 768, 2),
             (320, 240, 1.0, 800, 600, 1),
             (320, 240, 2.0, 800, 600, 2),
+            (1389, 970, 2.0, 1224, 856, 2),
         ]
         for (sw, sh, dpr, ew, eh, es) in fitCases {
             let got = Config.fromClient(screenWidth: sw, screenHeight: sh, dpr: dpr, fps: 60)

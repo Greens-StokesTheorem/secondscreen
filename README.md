@@ -191,7 +191,9 @@ turns that into a virtual display geometry:
   12.9"/13" 1366×1024 @2 at 60 fps → **1176×882 @2** (2352×1764; use `--fps 30` for
   native 1366×1024 @2); a 1389×842 @2 panel → **1308×792 @2** (2616×1584, 0.11% aspect
   error); a 1920×1080 @1 panel → **1920×1080 @1**; a 320×240 @1 panel → **800×600 @1**;
-  a 320×240 @2 panel → **800×600 @2** (1600×1200 backing).
+  a 320×240 @2 panel → **800×600 @2** (1600×1200 backing); an iPad reporting raw
+  970×1389 @2 while held landscape → **1224×856 @2** at 60 fps (**1388×970 @2** at
+  `--fps 30`).
 - **When geometry is honored:** when no active viewer is using the current geometry
   (the first page's passive prewarm or first activation), or when the **sole** active
   viewer rotates/resizes and reports a new geometry (debounced ~350 ms on
@@ -567,7 +569,7 @@ both directions) with zero page errors.
 Host priority/keyframe tuning: a short single-display profile showed the host app at
 0.4–3.7% CPU and exactly **1 keyframe** (the warm anchor) during active cursor motion
 (periodic keyframes gone); full benchmark tables were not rerun to avoid virtual-display
-churn. Config/sanitizer/persistence logic: `scripts/test-config.sh` passed all **182
+churn. Config/sanitizer/persistence logic: `scripts/test-config.sh` passed all **186
 checks** with no app launch or display creation (including the 1366×1024@2 @60 →
 1176×882@2 case, small-panel/phone upscale cases, and access-code file persistence,
 trimming, validation, 0600 permissions and write-failure fallback).
