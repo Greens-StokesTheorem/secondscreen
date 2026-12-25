@@ -19,7 +19,7 @@
     {
       "step": "rotation-sends-one-debounced-geometry",
       "ok": true,
-      "rotateMs": 360,
+      "rotateMs": 471,
       "count": 1,
       "geometry": {
         "width": 834,

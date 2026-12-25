@@ -272,12 +272,15 @@ real `VideoEncoder` + `FMP4Muxer`, no virtual display):
 
 Both codecs' muxed fMP4s decode fully with AVFoundation (180/120 frames at the expected
 dimensions); system WebKit reports `MediaSource.isTypeSupported` true for the exact
-HEVC codec strings; the fallback page flow is covered by `bench/codec-fallback-test.mjs`.
-A brief live smoke with `--codec auto --low-impact --stream-scale 0.5` showed headless
-Edge decoding the HEVC stream end-to-end (`hvc1.1.6.L120.B0`, MediaSource open, 1194×834,
-`readyState=4`, playing). **Real iPad HEVC playback has not been verified yet**, which
-is why H.264 stays the default; try `--codec auto` on the iPad when convenient, and it
-will fall back to H.264 automatically if MSE rejects HEVC.
+HEVC codec strings; the fallback flow is covered by `bench/codec-fallback-test.mjs` and
+was validated live end-to-end: with a page forced to reject HEVC (`?nohevc=1` test
+override), the host logged the fallback request, re-exec'd with H.264 (same PID), and
+headless Edge reconnected and played `avc1.640028` at 1194×834, readyState 4.
+A separate brief smoke with normal HEVC-capable headless Edge played the HEVC stream
+end-to-end (`hvc1.1.6.L120.B0`, MediaSource open, 1194×834, readyState 4). **Real iPad
+HEVC playback has not been verified yet**, which is why H.264 stays the default; try
+`--codec auto` on the iPad when convenient, and it will fall back to H.264
+automatically if MSE rejects HEVC.
 
 ### Auto-fit (any device & rotation)
 
@@ -328,7 +331,9 @@ turns that into a virtual display geometry:
   of `--width`, `--height`, or `--scale` also fixes it unless `--auto-size` is given.
 - **Older pages:** the v1 page sends no geometry, so the host simply keeps its current
   geometry and streams to it as before.
-- **Test overrides:** `?gw=<cssW>&gh=<cssH>&gdpr=<dpr>` on the viewer URL pins the
+- **Test overrides:** `?nohevc=1` makes the page reject HEVC init to exercise the
+  automatic H.264 fallback (together with `--codec auto`). `?gw=<cssW>&gh=<cssH>&gdpr=<dpr>`
+  on the viewer URL pins the
   reported geometry without changing the real `screen` path. Benchmarks use
   `gw=1194&gh=834&gdpr=2` so headless Edge (which otherwise reports its 1× host screen)
   keeps the fixed benchmark geometry and never triggers a refit.
@@ -637,6 +642,12 @@ Test tooling lives in `bench/` (`bench/RESULTS.md` documents commands):
 - `bench/codec-fallback-test.mjs` — mock-server + headless Edge test of the WebPage
   HEVC→H.264 fallback handshake, overlay switching/restoration and the no-fallback
   error path (`bench/results/v2-codec-fallback.json`).
+- `bench/runtime-toggle-test.mjs` — controlled single-display live test for runtime
+  low-impact toggling, automatic Low Power Mode/thermal handling and live HEVC→H.264
+  fallback (`bench/results/v1.3.1-runtime-live.json`). Uses test-only env hooks
+  (`SECONDSCREEN_TEST_HOOKS=1` for SIGUSR1 toggle/SIGUSR2 condition refresh and
+  `SECONDSCREEN_TEST_CONDITIONS_FILE` to supply nominal/lowPower/thermal conditions)
+  and `?nohevc=1`; refuses to run if another SecondScreen instance is active.
 - `bench/launch-bench.mjs` — spawns a binary on test ports 18787/18788 and records
   external wall time + log milestones for launch.
 - `bench/ws-bench.mjs` — measures WebSocket handshake and join→init/keyframe latency.
@@ -714,9 +725,15 @@ low-impact mode`, hardware encoder `1194x834 @30Hz, target 4 Mb/s`, virtual disp
 `2388x1668 @30Hz`, capture `1194x834 @30Hz (stream 0.5× ...)`, first frame
 `1194x834`, warm anchor 8 primed frames/91 KB, and headless Edge decoded
 `videoWidth=1194 videoHeight=834` with `avc1.640020`, readyState 2, playing, zero
-errors. Runtime menu/Low Power notification toggling still needs a real UI/system
-check. Codec benchmark + fallback mock tests pass; real iPad HEVC playback is still
-unverified. Mock page tests (code entry
+errors. A controlled live `bench/runtime-toggle-test.mjs` session (single display, six
+re-execs under the same PID, cleaned up afterward) then passed every step: manual
+SIGUSR1 low-impact on → 30 fps/30Hz HEVC, off → 60 fps/60Hz; lowPower condition →
+30 fps/30Hz with `Low Power Mode` reason; thermalHot while already capped only logged
+`adaptive conditions: 30 fps (thermal pressure)` with no restart; nominal restored
+60/60Hz; then `?nohevc=1` page forced live HEVC→H.264 fallback, host logged
+`switching to H.264 after browser codec rejection`, re-exec'd with `avc1.640028`, and
+reconnected Edge played 1194×834 readyState 4. Codec benchmark + fallback mock tests
+pass; real iPad HEVC playback is still unverified. Mock page tests (code entry
 10/10, geometry 11/11) validate page JS syntax and behavior but do not exercise real
 iPad MSE decoding; the keyframe/stall-recovery fix needs a live iPad playback check.
 

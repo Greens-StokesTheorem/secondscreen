@@ -246,12 +246,15 @@ let handleLowImpactToggle: (Bool) -> Void = { enabled in
 let handleRuntimeConditionsChange: () -> Void = {
     guard !restartInProgress else { return }
     var newConfig = config
+    let previousReason = config.fpsCapReason
     let changed = newConfig.refreshRuntimeFps(conditions: .current)
     config = newConfig
     if changed {
         let reason = newConfig.fpsCapReason ?? "system conditions changed"
         Log.shared.info("adaptive frame rate → \(config.fps) fps (\(reason))")
         restartProcess(newConfig, "adaptive fps: \(reason)")
+    } else if newConfig.fpsCapReason != previousReason {
+        Log.shared.info("adaptive conditions: \(config.fps) fps (\(newConfig.fpsCapReason ?? "nominal"))")
     }
 }
 // HEVC -> H.264 fallback in --codec auto mode: a page whose MSE cannot decode the
@@ -267,6 +270,23 @@ hub.onCodecFallback = {
         restartProcess(newConfig, "codec fallback HEVC → H.264")
     }
 }
+// Test-only signal hooks (enabled with SECONDSCREEN_TEST_HOOKS=1): SIGUSR1 invokes
+// the same handler as the menu-bar low-impact toggle; SIGUSR2 invokes the runtime
+// condition refresh (using SECONDSCREEN_TEST_CONDITIONS_FILE when set).
+var testHookSources: [DispatchSourceSignal] = []
+if ProcessInfo.processInfo.environment["SECONDSCREEN_TEST_HOOKS"] == "1" {
+    signal(SIGUSR1, SIG_IGN)
+    let lowImpactSignal = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
+    lowImpactSignal.setEventHandler { handleLowImpactToggle(!config.lowImpact) }
+    lowImpactSignal.resume()
+    testHookSources.append(lowImpactSignal)
+    signal(SIGUSR2, SIG_IGN)
+    let conditionsSignal = DispatchSource.makeSignalSource(signal: SIGUSR2, queue: .main)
+    conditionsSignal.setEventHandler { handleRuntimeConditionsChange() }
+    conditionsSignal.resume()
+    testHookSources.append(conditionsSignal)
+}
+
 var conditionObservers: [NSObjectProtocol] = []
 if config.autoLowImpact {
     let center = NotificationCenter.default
@@ -313,7 +333,7 @@ if useUI {
     nsApplication = app
 }
 
-withExtendedLifetime((signalSources, conditionObservers)) {
+withExtendedLifetime((signalSources, conditionObservers, testHookSources)) {
     if let nsApplication {
         nsApplication.run()
     } else {

@@ -1,0 +1,120 @@
+{
+  "binary": "~/secondscreen/.build/release/SecondScreen",
+  "startedAt": "2026-12-25T23:09:16.223Z",
+  "steps": [
+    {
+      "step": "initial-hevc-60hz-0.5-stream",
+      "ms": 846,
+      "starts": 1,
+      "tail": [
+        "23:09:16.392 INFO  virtual display created: id=196 1194x834 pt -> 2388x1668 px @60Hz",
+        "23:09:16.642 INFO  Stream scaled: 1194×834 px @ 0.5× (target 4 Mb/s) from 2388x1668 display pixels",
+        "23:09:16.649 INFO  HEVC encoder ready: 1194x834 @60Hz, target 4 Mb/s, hardware, real-time",
+        "23:09:17.074 INFO  capture started for display 196 at 1194x834 @60Hz (stream 0.5× of 2388x1668)"
+      ]
+    },
+    {
+      "step": "runtime-low-impact-on",
+      "ms": 929,
+      "starts": 2,
+      "tail": [
+        "SecondScreen starting (pid 94220)",
+        "23:09:17.360 INFO  low-impact cap: 30 fps (requested 60) — low-impact mode",
+        "23:09:17.791 INFO  virtual display created: id=197 1194x834 pt -> 2388x1668 px @30Hz",
+        "23:09:17.911 INFO  HEVC encoder ready: 1194x834 @30Hz, target 4 Mb/s, hardware, real-time",
+        "23:09:18.022 INFO  capture started for display 197 at 1194x834 @30Hz (stream 0.5× of 2388x1668)"
+      ]
+    },
+    {
+      "step": "runtime-low-impact-off",
+      "ms": 1000,
+      "starts": 3,
+      "tail": [
+        "SecondScreen starting (pid 94220)",
+        "23:09:18.340 INFO  virtual display created: id=198 1194x834 pt -> 2388x1668 px @60Hz",
+        "23:09:18.342 INFO  HEVC encoder ready: 1194x834 @60Hz, target 4 Mb/s, hardware, real-time",
+        "23:09:19.042 INFO  capture started for display 198 at 1194x834 @60Hz (stream 0.5× of 2388x1668)"
+      ]
+    },
+    {
+      "step": "auto-low-power-on",
+      "ms": 877,
+      "starts": 4,
+      "tail": [
+        "SecondScreen starting (pid 94220)",
+        "23:09:19.334 INFO  low-impact cap: 30 fps (requested 60) — Low Power Mode",
+        "23:09:19.695 INFO  virtual display created: id=199 1194x834 pt -> 2388x1668 px @30Hz",
+        "23:09:19.794 INFO  HEVC encoder ready: 1194x834 @30Hz, target 4 Mb/s, hardware, real-time",
+        "23:09:19.929 INFO  capture started for display 199 at 1194x834 @30Hz (stream 0.5× of 2388x1668)"
+      ]
+    },
+    {
+      "step": "auto-thermal-while-capped-no-restart",
+      "ms": 51,
+      "starts": 4,
+      "logLine": "23:09:19.942 INFO  adaptive conditions: 30 fps (thermal pressure)"
+    },
+    {
+      "step": "auto-nominal-restored",
+      "ms": 1014,
+      "starts": 5,
+      "tail": [
+        "SecondScreen starting (pid 94220)",
+        "23:09:20.615 INFO  virtual display created: id=200 1194x834 pt -> 2388x1668 px @60Hz",
+        "23:09:20.619 INFO  HEVC encoder ready: 1194x834 @60Hz, target 4 Mb/s, hardware, real-time",
+        "23:09:21.309 INFO  capture started for display 200 at 1194x834 @60Hz (stream 0.5× of 2388x1668)"
+      ]
+    },
+    {
+      "step": "live-hevc-to-h264-fallback",
+      "smokeExit": 0,
+      "info": {
+        "title": "RuntimeProbe",
+        "overlayHidden": true,
+        "readyState": 4,
+        "videoWidth": 1194,
+        "videoHeight": 834,
+        "paused": false,
+        "currentTime": 2.2281,
+        "buffered": [
+          [
+            0,
+            2.399999
+          ]
+        ],
+        "error": null,
+        "stats": "17 fps · 0.0 Mb/s · 163 ms",
+        "mediaSource": "function",
+        "managed": "undefined",
+        "codecSupported": true
+      },
+      "consoleLines": [
+        "[console] codec not supported: hvc1.1.6.L120.B0; requesting H.264 fallback",
+        "[console] init: codec=avc1.640028, init=654 bytes",
+        "[console] MediaSource open: avc1.640028",
+        "INFO {\"title\":\"RuntimeProbe\",\"overlayHidden\":true,\"readyState\":4,\"videoWidth\":1194,\"videoHeight\":834,\"paused\":false,\"currentTime\":2.2281,\"buffered\":[[0,2.399999]],\"error\":null,\"stats\":\"17 fps · 0.0 Mb/s · 163 ms\",\"mediaSource\":\"function\",\"managed\":\"undefined\",\"codecSupported\":true}"
+      ],
+      "statsWaitMs": 1,
+      "statsWaitError": null,
+      "fallbackLogLines": [
+        "23:09:24.138 INFO  client active 127.0.0.1:49309 1186x750@1.0x — 1 active",
+        "23:09:24.140 ERROR browser [127.0.0.1:49309]: codec not supported: hvc1.1.6.L120.B0; requesting H.264 fallback",
+        "23:09:24.140 WARN  client 127.0.0.1:49309 cannot decode HEVC; falling back to H.264",
+        "23:09:24.140 INFO  switching to H.264 after browser codec rejection",
+        "23:09:24.140 INFO  reconfiguring (codec fallback HEVC → H.264) → 1194x834 pt @2x, 60 fps…",
+        "23:09:24.376 INFO  H.264 encoder ready: 1194x834 @60Hz, target 4 Mb/s, hardware, real-time",
+        "23:09:25.289 INFO  client active 127.0.0.1:49314 1186x750@1.0x — 1 active (waiting for anchor)",
+        "23:09:26.096 INFO  browser stats 127.0.0.1:49314: 0.0 fps, 0.00 Mb/s, lag 0 ms, buffered 0.00 s",
+        "23:09:31.096 INFO  browser stats 127.0.0.1:49314: 17.0 fps, 0.58 Mb/s, lag 119 ms, buffered 2.10 s"
+      ],
+      "starts": 6,
+      "statsWaitedMs": 1
+    }
+  ],
+  "pid": 94220,
+  "health": "ok 1194x834@2",
+  "finalHealth": "ok 1194x834@2",
+  "pidAlive": true,
+  "finalStarts": 6,
+  "ok": true
+}

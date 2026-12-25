@@ -315,8 +315,8 @@ was launched for these steps):
   expansion/contraction, runtime refresh/toggle semantics, restart args, stream
   dimensions/rounding/clamping, bitrate scaling, stream-budget sanitizer cases and an
   invariant sweep). Release build links cleanly; page mock tests remain 10/10 and
-  11/11. Live menu/Power Mode toggling and scaled capture need one brief
-  virtual-display session later.
+  11/11 and codec fallback 2/2. The single-display live runtime/fallback session
+  (below) subsequently passed all steps.
 
 ## Codec evaluation: HEVC with H.264 fallback (v1.3.1)
 
@@ -358,6 +358,30 @@ on reconnect; non-auto shows Cannot play video and sends no fallback); code-entr
 10/10; geometry 11/11. Live brief check of low-impact + stream scale logged 30 fps
 cap/low-impact, encoder 1194×834@30Hz target 4 Mb/s, display 2388×1668@30Hz, capture
 1194×834@30Hz 0.5×, warm anchor 8 frames/91 KB, and Edge decoded 1194×834 playing.
+
+### Controlled live runtime + HEVC fallback session
+
+`bench/runtime-toggle-test.mjs` (one test host on alternate ports 18787/18788, ONE
+virtual display written to /tmp, cleaned up in `finally`; result JSON
+`bench/results/v1.3.1-runtime-live.json`, PID 94220 alive throughout, 6 log starts =
+5 reconfigurations, final health `ok 1194x834@2`):
+
+| Step | Trigger | Observed (same PID 94220) |
+|---|---|---|
+| Initial | conditions nominal, `--codec auto --stream-scale 0.5` | HEVC 1194×834 @60Hz, target 4 Mb/s; display 2388×1668 @60Hz; capture stream 0.5× (1194×834) |
+| Manual low-impact ON | SIGUSR1 (same handler as menu-bar toggle) | 929 ms → log `low-impact cap: 30 fps (requested 60) — low-impact mode`; HEVC @30Hz; display @30Hz (new id 197) |
+| Manual low-impact OFF | SIGUSR1 | 1000 ms → HEVC @60Hz, display @60Hz (id 198), no cap log |
+| Low Power Mode ON | conditions file `lowPower` + SIGUSR2 | 877 ms → cap log `Low Power Mode`; HEVC @30Hz, display @30Hz (id 199) |
+| Thermal while capped | conditions file `thermalHot` + SIGUSR2 | 51 ms → `adaptive conditions: 30 fps (thermal pressure)`, **no restart** (start count unchanged) |
+| Nominal restored | conditions file `nominal` + SIGUSR2 | 1014 ms → HEVC @60Hz, display @60Hz (id 200) |
+| Live HEVC→H.264 fallback | Edge smoke `?autostart=1&nohevc=1` URL | host `cannot decode HEVC; falling back to H.264` → `switching to H.264` → re-exec H.264 1194×834 @60Hz; page console `init: codec=avc1.640028`, MediaSource open; INFO `readyState:4, videoWidth:1194, videoHeight:834, overlayHidden:true, error:null`, HUD `17 fps · 0.0 Mb/s`; host `client active` + browser stats |
+
+Test-only hooks used only by this harness: `SECONDSCREEN_TEST_HOOKS=1` (SIGUSR1
+invokes the low-impact toggle handler, SIGUSR2 the condition-change handler),
+`SECONDSCREEN_TEST_CONDITIONS_FILE` (overrides RuntimeConditions.current), and
+`?nohevc=1` (page rejects HEVC init). After cleanup only the built-in display remained
+active and no SecondScreen/test/Edge processes were left. Real iPad HEVC playback
+remains the only unverified target because it needs the physical tablet.
 
 ## Verification checks run after the changes
 
@@ -433,6 +457,7 @@ node bench/legacy-client-test.mjs
 node bench/code-entry-test.mjs bench/results/v2-code-entry.json
 node bench/geometry-report-test.mjs bench/results/v2-geometry-report.json
 node bench/codec-fallback-test.mjs bench/results/v2-codec-fallback.json
+node bench/runtime-toggle-test.mjs .build/release/SecondScreen bench/results/v1.3.1-runtime-live.json
 swiftc -parse-as-library -O Sources/SecondScreen/VideoCodec.swift Sources/SecondScreen/VideoEncoder.swift Sources/SecondScreen/FMP4Muxer.swift Sources/SecondScreen/Log.swift bench/codec-bench.swift -o /tmp/codec-bench && /tmp/codec-bench --json bench/results/codec-bench.json
 
 # 8. Dynamic auto-fit / --no-auto-size (test host on 18787/18788; creates virtual displays)

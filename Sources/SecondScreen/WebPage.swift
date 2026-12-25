@@ -159,6 +159,9 @@ enum WebPage {
   const NUMERIC_CODE = __NUMERIC_CODE__;
   const STORAGE_KEY = 'secondscreen.accessCode';
   const AUTOSTART = new URLSearchParams(location.search).has('autostart');
+  // Test-only override (?nohevc=1) lets automated live tests force the HEVC ->
+  // H.264 fallback path even in a browser that supports HEVC MSE.
+  const FORCE_NO_HEVC = new URLSearchParams(location.search).has('nohevc');
 
   // Access codes accepted by the Mac are remembered in this browser so reopening
   // the bare URL (or reloading the Home Screen page) doesn't ask again while the Mac
@@ -402,6 +405,13 @@ enum WebPage {
 
   // Called when the init codec is rejected by MediaSource. In --codec auto mode,
   // ask the host to switch to H.264; otherwise show the normal cannot-play overlay.
+  function browserSupportsCodec(codecName) {
+    const MS = window.MediaSource || window.ManagedMediaSource;
+    if (!MS) return false;
+    if (FORCE_NO_HEVC && /^hvc1|^hev1/i.test(codecName)) return false;
+    return MS.isTypeSupported('video/mp4; codecs="' + codecName + '"');
+  }
+
   function requestCodecFallback(codecName, detail) {
     if (fallbackRequested || !hostAutoCodec) {
       macLog('codec not supported: ' + codecName, 'error');
@@ -538,8 +548,7 @@ enum WebPage {
     if (bytes.length < 2 + len + 8) return;
     const newCodec = new TextDecoder().decode(bytes.subarray(2, 2 + len));
     const newInit = bytes.slice(2 + len);
-    const MS = window.MediaSource || window.ManagedMediaSource;
-    if (!MS || !MS.isTypeSupported('video/mp4; codecs="' + newCodec + '"')) {
+    if (!browserSupportsCodec(newCodec)) {
       requestCodecFallback(newCodec, 'This browser cannot decode ' + newCodec + '.');
       return;
     }

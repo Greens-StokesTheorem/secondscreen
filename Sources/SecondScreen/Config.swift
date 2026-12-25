@@ -28,6 +28,17 @@ struct RuntimeConditions: Equatable {
     static let nominal = RuntimeConditions()
 
     static var current: RuntimeConditions {
+        // Test-only hook: a file containing "lowPower" and/or "thermalHot" lets a
+        // controlled live test drive runtime condition changes without changing the
+        // user's system Low Power Mode / thermal state. Ignored when env is absent.
+        if let path = ProcessInfo.processInfo.environment["SECONDSCREEN_TEST_CONDITIONS_FILE"],
+           let text = try? String(contentsOfFile: path, encoding: .utf8) {
+            let tokens = text.lowercased().split { $0 == " " || $0 == "\n" || $0 == "," }
+            return RuntimeConditions(
+                lowPowerMode: tokens.contains("lowpower"),
+                thermalHot: tokens.contains("thermalhot") || tokens.contains("thermal")
+            )
+        }
         let state = ProcessInfo.processInfo.thermalState
         return RuntimeConditions(
             lowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled,

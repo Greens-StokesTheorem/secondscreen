@@ -134,7 +134,7 @@
         "inputValue": "",
         "inputMode": "numeric",
         "hudVisible": false,
-        "docTitle": "MockScreen"
+        "docTitle": "SecondScreen"
       },
       "join": {
         "conn": 4,
