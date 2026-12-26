@@ -1,0 +1,3216 @@
+{
+  "benchmark": "10wh-live-join-anchor",
+  "binary": "/Users/autumn/secondscreen/.build/release/SecondScreen",
+  "modes": [
+    "static",
+    "raw",
+    "raw-forced",
+    "raw-forced-browser",
+    "motion",
+    "motion-regression",
+    "dropped",
+    "many",
+    "throttle",
+    "old-device",
+    "first-viewer"
+  ],
+  "options": {
+    "httpPort": 19787,
+    "wsPort": 19788,
+    "waitMs": 9000,
+    "throttleWaitMs": 12000,
+    "settleMs": 4000,
+    "throttleMbps": 1,
+    "throttleLatencyMs": 150,
+    "cpuThrottle": 6,
+    "manyViewers": 20
+  },
+  "startedAt": "2026-12-26T22:16:47.417Z",
+  "finishedAt": "2026-12-26T22:19:29.382Z",
+  "results": {
+    "static": {
+      "mode": "static",
+      "description": "Raw viewer A active on static screen; headless Edge viewer B joins active",
+      "viewerAFramesBeforeB": 16,
+      "joined": true,
+      "joinAt": 52.7,
+      "joinedAtNodeMs": 6696,
+      "pageLoadToJoinMs": 52.7,
+      "joinToFirstPresentedMs": null,
+      "joinToPlayingMs": null,
+      "joinToOverlayHiddenMs": -36.7,
+      "firstPresentedMediaTime": null,
+      "presentedFrameCount": 0,
+      "firstFrames": [],
+      "timedOut": true,
+      "atPresented": null,
+      "final": {
+        "joinAt": 52.7,
+        "passiveJoinAt": null,
+        "activateAt": null,
+        "playingAt": null,
+        "overlayHiddenAt": 16,
+        "overlayHidden": true,
+        "frameCount": 0,
+        "firstFrames": [],
+        "errors": [],
+        "sockets": [
+          1
+        ],
+        "video": {
+          "ct": 0,
+          "rs": 1,
+          "paused": false,
+          "vw": 2388,
+          "vh": 1668,
+          "buffered": [
+            [
+              0,
+              0.05
+            ]
+          ],
+          "error": null,
+          "stats": "idle · 0.0 Mb/s · 17 ms"
+        },
+        "badLogs": []
+      },
+      "consoleErrors": [],
+      "viewerA": {
+        "label": "A",
+        "frames": 19,
+        "keys": 2,
+        "bytes": 843102,
+        "keyBytes": 592687,
+        "initMs": 2.6,
+        "initCount": 1,
+        "firstFrameMs": 3,
+        "firstKeyMs": 3,
+        "closed": false,
+        "closedAfterJoinMs": null,
+        "errors": [],
+        "frameEvents": [
+          {
+            "t": 3,
+            "key": true,
+            "size": 233869
+          },
+          {
+            "t": 3.21,
+            "key": false,
+            "size": 108552
+          },
+          {
+            "t": 4,
+            "key": false,
+            "size": 30642
+          },
+          {
+            "t": 4.3,
+            "key": false,
+            "size": 12589
+          },
+          {
+            "t": 4.62,
+            "key": false,
+            "size": 5282
+          },
+          {
+            "t": 4.78,
+            "key": false,
+            "size": 2192
+          },
+          {
+            "t": 4.8,
+            "key": false,
+            "size": 30459
+          },
+          {
+            "t": 5.13,
+            "key": false,
+            "size": 13283
+          },
+          {
+            "t": 5.16,
+            "key": false,
+            "size": 5517
+          },
+          {
+            "t": 5.17,
+            "key": false,
+            "size": 799
+          },
+          {
+            "t": 5.17,
+            "key": false,
+            "size": 424
+          },
+          {
+            "t": 5.17,
+            "key": false,
+            "size": 358
+          },
+          {
+            "t": 5.18,
+            "key": false,
+            "size": 423
+          },
+          {
+            "t": 5.18,
+            "key": false,
+            "size": 400
+          },
+          {
+            "t": 5.19,
+            "key": false,
+            "size": 348
+          },
+          {
+            "t": 17.15,
+            "key": false,
+            "size": 484
+          },
+          {
+            "t": 1427.15,
+            "key": true,
+            "size": 358818
+          },
+          {
+            "t": 6427.59,
+            "key": false,
+            "size": 28664
+          },
+          {
+            "t": 7398.83,
+            "key": false,
+            "size": 9999
+          }
+        ]
+      },
+      "hostLog": {
+        "path": "/tmp/secondscreen-before-static-63613.log",
+        "lines": [
+          "22:16:48.595 INFO  warm anchor cached (init 667 B + 15 primed frames 445137 B)",
+          "22:16:52.670 INFO  client active 127.0.0.1:50214 1194x834@2.0x — 1 active",
+          "22:16:52.670 INFO  live mode on (warm anchor ready)",
+          "22:16:54.078 INFO  client active 127.0.0.1:50228 1186x750@1.0x — 2 active"
+        ]
+      },
+      "elapsedMs": 16229
+    },
+    "raw": {
+      "mode": "raw",
+      "description": "Raw viewer A active on static screen; raw viewer B joins active; burst frames in 1.5 s",
+      "waitMs": 1500,
+      "viewerAFramesBeforeB": 16,
+      "bFramesWithin1s": 1,
+      "bKeysWithin1s": 1,
+      "bFirstKeyMs": 14.31,
+      "bLastFrameMs": 14.31,
+      "a": {
+        "label": "A",
+        "frames": 17,
+        "keys": 2,
+        "bytes": 804203,
+        "keyBytes": 592628,
+        "initMs": 2.69,
+        "initCount": 1,
+        "firstFrameMs": 3.33,
+        "firstKeyMs": 3.33,
+        "closed": false,
+        "closedAfterJoinMs": null,
+        "errors": [],
+        "frameEvents": [
+          {
+            "t": 3.33,
+            "key": true,
+            "size": 233839
+          },
+          {
+            "t": 3.48,
+            "key": false,
+            "size": 108550
+          },
+          {
+            "t": 3.49,
+            "key": false,
+            "size": 30637
+          },
+          {
+            "t": 3.5,
+            "key": false,
+            "size": 12573
+          },
+          {
+            "t": 3.5,
+            "key": false,
+            "size": 5255
+          },
+          {
+            "t": 3.57,
+            "key": false,
+            "size": 2194
+          },
+          {
+            "t": 3.57,
+            "key": false,
+            "size": 30446
+          },
+          {
+            "t": 3.58,
+            "key": false,
+            "size": 13267
+          },
+          {
+            "t": 3.58,
+            "key": false,
+            "size": 5563
+          },
+          {
+            "t": 3.58,
+            "key": false,
+            "size": 727
+          },
+          {
+            "t": 3.58,
+            "key": false,
+            "size": 434
+          },
+          {
+            "t": 3.58,
+            "key": false,
+            "size": 370
+          },
+          {
+            "t": 3.59,
+            "key": false,
+            "size": 349
+          },
+          {
+            "t": 3.59,
+            "key": false,
+            "size": 377
+          },
+          {
+            "t": 3.59,
+            "key": false,
+            "size": 374
+          },
+          {
+            "t": 17.48,
+            "key": false,
+            "size": 459
+          },
+          {
+            "t": 752.31,
+            "key": true,
+            "size": 358789
+          }
+        ]
+      },
+      "b": {
+        "label": "B",
+        "frames": 1,
+        "keys": 1,
+        "bytes": 358789,
+        "keyBytes": 358789,
+        "initMs": 0.88,
+        "initCount": 1,
+        "firstFrameMs": 14.31,
+        "firstKeyMs": 14.31,
+        "closed": false,
+        "closedAfterJoinMs": null,
+        "errors": [],
+        "frameEvents": [
+          {
+            "t": 14.31,
+            "key": true,
+            "size": 358789
+          }
+        ]
+      },
+      "hostLog": {
+        "path": "/tmp/secondscreen-before-raw-63613.log",
+        "lines": [
+          "22:17:04.863 INFO  warm anchor cached (init 667 B + 15 primed frames 444955 B)",
+          "22:17:08.908 INFO  live mode on (warm anchor ready)",
+          "22:17:08.908 INFO  client active 127.0.0.1:50250 1194x834@2.0x — 1 active",
+          "22:17:09.641 INFO  client active 127.0.0.1:50251 1194x834@2.0x — 2 active"
+        ]
+      },
+      "elapsedMs": 7596
+    },
+    "raw-forced": {
+      "mode": "raw-forced",
+      "description": "Raw A active; cursor motion invalidates live burst; static; raw B joins -> forced-key burst path",
+      "viewerAFramesBeforeB": 85,
+      "bFramesWithin1s": 1,
+      "bFirstKeyMs": 15.25,
+      "bLastFrameMs": 15.25,
+      "a": {
+        "label": "A",
+        "frames": 86,
+        "keys": 2,
+        "bytes": 849662,
+        "keyBytes": 593033,
+        "initMs": 2.86,
+        "initCount": 1,
+        "firstFrameMs": 3.34,
+        "firstKeyMs": 3.34,
+        "closed": false,
+        "closedAfterJoinMs": null,
+        "errors": [],
+        "frameEvents": [
+          {
+            "t": 3.34,
+            "key": true,
+            "size": 234048
+          },
+          {
+            "t": 3.53,
+            "key": false,
+            "size": 108443
+          },
+          {
+            "t": 3.54,
+            "key": false,
+            "size": 30532
+          },
+          {
+            "t": 3.55,
+            "key": false,
+            "size": 12617
+          },
+          {
+            "t": 3.55,
+            "key": false,
+            "size": 5240
+          },
+          {
+            "t": 3.55,
+            "key": false,
+            "size": 2217
+          },
+          {
+            "t": 3.61,
+            "key": false,
+            "size": 30479
+          },
+          {
+            "t": 3.62,
+            "key": false,
+            "size": 13383
+          },
+          {
+            "t": 3.62,
+            "key": false,
+            "size": 5562
+          },
+          {
+            "t": 3.63,
+            "key": false,
+            "size": 773
+          },
+          {
+            "t": 3.63,
+            "key": false,
+            "size": 448
+          },
+          {
+            "t": 3.63,
+            "key": false,
+            "size": 384
+          },
+          {
+            "t": 3.63,
+            "key": false,
+            "size": 347
+          },
+          {
+            "t": 3.64,
+            "key": false,
+            "size": 403
+          },
+          {
+            "t": 3.64,
+            "key": false,
+            "size": 426
+          },
+          {
+            "t": 18.71,
+            "key": false,
+            "size": 464
+          },
+          {
+            "t": 893.42,
+            "key": false,
+            "size": 872
+          },
+          {
+            "t": 910.68,
+            "key": false,
+            "size": 612
+          },
+          {
+            "t": 927.39,
+            "key": false,
+            "size": 606
+          },
+          {
+            "t": 974.37,
+            "key": false,
+            "size": 710
+          },
+          {
+            "t": 1008.92,
+            "key": false,
+            "size": 612
+          },
+          {
+            "t": 1028.65,
+            "key": false,
+            "size": 820
+          },
+          {
+            "t": 1046.56,
+            "key": false,
+            "size": 797
+          },
+          {
+            "t": 1063.5,
+            "key": false,
+            "size": 698
+          },
+          {
+            "t": 1081.36,
+            "key": false,
+            "size": 751
+          },
+          {
+            "t": 1099.02,
+            "key": false,
+            "size": 799
+          },
+          {
+            "t": 1116.7,
+            "key": false,
+            "size": 808
+          },
+          {
+            "t": 1142.62,
+            "key": false,
+            "size": 709
+          },
+          {
+            "t": 1159.57,
+            "key": false,
+            "size": 611
+          },
+          {
+            "t": 1184.12,
+            "key": false,
+            "size": 579
+          },
+          {
+            "t": 1221.18,
+            "key": false,
+            "size": 775
+          },
+          {
+            "t": 1241.41,
+            "key": false,
+            "size": 758
+          },
+          {
+            "t": 1258.41,
+            "key": false,
+            "size": 881
+          },
+          {
+            "t": 1294.03,
+            "key": false,
+            "size": 957
+          },
+          {
+            "t": 1311.1,
+            "key": false,
+            "size": 870
+          },
+          {
+            "t": 1333.83,
+            "key": false,
+            "size": 1081
+          },
+          {
+            "t": 1376.87,
+            "key": false,
+            "size": 1017
+          },
+          {
+            "t": 1394.55,
+            "key": false,
+            "size": 864
+          },
+          {
+            "t": 1411.67,
+            "key": false,
+            "size": 671
+          },
+          {
+            "t": 1429.33,
+            "key": false,
+            "size": 674
+          },
+          {
+            "t": 1476.5,
+            "key": false,
+            "size": 594
+          },
+          {
+            "t": 1494.9,
+            "key": false,
+            "size": 542
+          },
+          {
+            "t": 1545.29,
+            "key": false,
+            "size": 501
+          },
+          {
+            "t": 1563.61,
+            "key": false,
+            "size": 510
+          },
+          {
+            "t": 1581.39,
+            "key": false,
+            "size": 452
+          },
+          {
+            "t": 1621.92,
+            "key": false,
+            "size": 453
+          },
+          {
+            "t": 1644.32,
+            "key": false,
+            "size": 423
+          },
+          {
+            "t": 1661.72,
+            "key": false,
+            "size": 415
+          },
+          {
+            "t": 1679.76,
+            "key": false,
+            "size": 398
+          },
+          {
+            "t": 1726.01,
+            "key": false,
+            "size": 460
+          },
+          {
+            "t": 1744.75,
+            "key": false,
+            "size": 464
+          },
+          {
+            "t": 1765.37,
+            "key": false,
+            "size": 565
+          },
+          {
+            "t": 1794.07,
+            "key": false,
+            "size": 612
+          },
+          {
+            "t": 1811.38,
+            "key": false,
+            "size": 698
+          },
+          {
+            "t": 1828.99,
+            "key": false,
+            "size": 566
+          },
+          {
+            "t": 1860.54,
+            "key": false,
+            "size": 638
+          },
+          {
+            "t": 1877.6,
+            "key": false,
+            "size": 564
+          },
+          {
+            "t": 1895.25,
+            "key": false,
+            "size": 559
+          },
+          {
+            "t": 1943.87,
+            "key": false,
+            "size": 862
+          },
+          {
+            "t": 1962.12,
+            "key": false,
+            "size": 894
+          },
+          {
+            "t": 1982.78,
+            "key": false,
+            "size": 864
+          },
+          {
+            "t": 2027.29,
+            "key": false,
+            "size": 890
+          },
+          {
+            "t": 2044.26,
+            "key": false,
+            "size": 941
+          },
+          {
+            "t": 2093.19,
+            "key": false,
+            "size": 933
+          },
+          {
+            "t": 2109.83,
+            "key": false,
+            "size": 865
+          },
+          {
+            "t": 2143.06,
+            "key": false,
+            "size": 638
+          },
+          {
+            "t": 2159.98,
+            "key": false,
+            "size": 587
+          },
+          {
+            "t": 2177.45,
+            "key": false,
+            "size": 689
+          },
+          {
+            "t": 2198.05,
+            "key": false,
+            "size": 557
+          },
+          {
+            "t": 2245.91,
+            "key": false,
+            "size": 804
+          },
+          {
+            "t": 2262.71,
+            "key": false,
+            "size": 697
+          },
+          {
+            "t": 2280.79,
+            "key": false,
+            "size": 647
+          },
+          {
+            "t": 2298.12,
+            "key": false,
+            "size": 774
+          },
+          {
+            "t": 2316.02,
+            "key": false,
+            "size": 611
+          },
+          {
+            "t": 2354.79,
+            "key": false,
+            "size": 574
+          },
+          {
+            "t": 2377.81,
+            "key": false,
+            "size": 638
+          },
+          {
+            "t": 2397.57,
+            "key": false,
+            "size": 720
+          },
+          {
+            "t": 2415.5,
+            "key": false,
+            "size": 414
+          },
+          {
+            "t": 2433.11,
+            "key": false,
+            "size": 364
+          },
+          {
+            "t": 2450.91,
+            "key": false,
+            "size": 341
+          },
+          {
+            "t": 2493.58,
+            "key": false,
+            "size": 335
+          },
+          {
+            "t": 2511.67,
+            "key": false,
+            "size": 332
+          },
+          {
+            "t": 2529.76,
+            "key": false,
+            "size": 331
+          },
+          {
+            "t": 2546.19,
+            "key": false,
+            "size": 332
+          },
+          {
+            "t": 2590.31,
+            "key": false,
+            "size": 331
+          },
+          {
+            "t": 3090.55,
+            "key": true,
+            "size": 358985
+          }
+        ]
+      },
+      "b": {
+        "label": "B",
+        "frames": 1,
+        "keys": 1,
+        "bytes": 358985,
+        "keyBytes": 358985,
+        "initMs": 0.81,
+        "initCount": 1,
+        "firstFrameMs": 15.25,
+        "firstKeyMs": 15.25,
+        "closed": false,
+        "closedAfterJoinMs": null,
+        "errors": [],
+        "frameEvents": [
+          {
+            "t": 15.25,
+            "key": true,
+            "size": 358985
+          }
+        ]
+      },
+      "hostLog": {
+        "path": "/tmp/secondscreen-before-raw-forced-63613.log",
+        "lines": [
+          "22:17:13.179 INFO  warm anchor cached (init 667 B + 15 primed frames 445302 B)",
+          "22:17:17.218 INFO  client active 127.0.0.1:50272 1194x834@2.0x — 1 active",
+          "22:17:17.218 INFO  live mode on (warm anchor ready)",
+          "22:17:20.288 INFO  client active 127.0.0.1:50273 1194x834@2.0x — 2 active"
+        ]
+      },
+      "elapsedMs": 10400
+    },
+    "raw-forced-browser": {
+      "mode": "raw-forced-browser",
+      "description": "Raw A active; motion invalidates live burst; static; Edge B joins -> forced-key burst MSE test",
+      "joined": true,
+      "joinAt": 37.7,
+      "joinedAtNodeMs": 43569.4,
+      "pageLoadToJoinMs": 37.7,
+      "joinToFirstPresentedMs": null,
+      "joinToPlayingMs": null,
+      "joinToOverlayHiddenMs": -27,
+      "firstPresentedMediaTime": null,
+      "presentedFrameCount": 0,
+      "firstFrames": [],
+      "timedOut": true,
+      "atPresented": null,
+      "final": {
+        "joinAt": 37.7,
+        "passiveJoinAt": null,
+        "activateAt": null,
+        "playingAt": null,
+        "overlayHiddenAt": 10.7,
+        "overlayHidden": true,
+        "frameCount": 0,
+        "firstFrames": [],
+        "errors": [],
+        "sockets": [
+          1
+        ],
+        "video": {
+          "ct": 0,
+          "rs": 1,
+          "paused": false,
+          "vw": 2388,
+          "vh": 1668,
+          "buffered": [
+            [
+              0,
+              0.0333
+            ]
+          ],
+          "error": null,
+          "stats": "idle · 0.0 Mb/s · 17 ms"
+        },
+        "badLogs": []
+      },
+      "consoleErrors": [],
+      "viewerA": {
+        "label": "A",
+        "frames": 85,
+        "keys": 2,
+        "bytes": 878155,
+        "keyBytes": 593007,
+        "initMs": 3.4,
+        "initCount": 1,
+        "firstFrameMs": 4.03,
+        "firstKeyMs": 4.03,
+        "closed": false,
+        "closedAfterJoinMs": null,
+        "errors": [],
+        "frameEvents": [
+          {
+            "t": 4.03,
+            "key": true,
+            "size": 234048
+          },
+          {
+            "t": 4.21,
+            "key": false,
+            "size": 108433
+          },
+          {
+            "t": 4.22,
+            "key": false,
+            "size": 30527
+          },
+          {
+            "t": 4.23,
+            "key": false,
+            "size": 12569
+          },
+          {
+            "t": 4.23,
+            "key": false,
+            "size": 5263
+          },
+          {
+            "t": 4.24,
+            "key": false,
+            "size": 2213
+          },
+          {
+            "t": 4.31,
+            "key": false,
+            "size": 30472
+          },
+          {
+            "t": 4.31,
+            "key": false,
+            "size": 13323
+          },
+          {
+            "t": 4.32,
+            "key": false,
+            "size": 5552
+          },
+          {
+            "t": 4.32,
+            "key": false,
+            "size": 739
+          },
+          {
+            "t": 4.32,
+            "key": false,
+            "size": 410
+          },
+          {
+            "t": 4.33,
+            "key": false,
+            "size": 347
+          },
+          {
+            "t": 4.33,
+            "key": false,
+            "size": 369
+          },
+          {
+            "t": 4.33,
+            "key": false,
+            "size": 394
+          },
+          {
+            "t": 4.33,
+            "key": false,
+            "size": 355
+          },
+          {
+            "t": 19.87,
+            "key": false,
+            "size": 493
+          },
+          {
+            "t": 883.53,
+            "key": false,
+            "size": 868
+          },
+          {
+            "t": 902.5,
+            "key": false,
+            "size": 619
+          },
+          {
+            "t": 920.27,
+            "key": false,
+            "size": 608
+          },
+          {
+            "t": 938.01,
+            "key": false,
+            "size": 572
+          },
+          {
+            "t": 955.48,
+            "key": false,
+            "size": 712
+          },
+          {
+            "t": 1003.28,
+            "key": false,
+            "size": 786
+          },
+          {
+            "t": 1048.65,
+            "key": false,
+            "size": 792
+          },
+          {
+            "t": 1066.3,
+            "key": false,
+            "size": 701
+          },
+          {
+            "t": 1086.83,
+            "key": false,
+            "size": 750
+          },
+          {
+            "t": 1108.11,
+            "key": false,
+            "size": 809
+          },
+          {
+            "t": 1126.49,
+            "key": false,
+            "size": 799
+          },
+          {
+            "t": 1144.6,
+            "key": false,
+            "size": 709
+          },
+          {
+            "t": 1186.53,
+            "key": false,
+            "size": 598
+          },
+          {
+            "t": 1232.08,
+            "key": false,
+            "size": 787
+          },
+          {
+            "t": 1253.86,
+            "key": false,
+            "size": 806
+          },
+          {
+            "t": 1272.34,
+            "key": false,
+            "size": 890
+          },
+          {
+            "t": 1289.46,
+            "key": false,
+            "size": 949
+          },
+          {
+            "t": 1334.88,
+            "key": false,
+            "size": 873
+          },
+          {
+            "t": 1352.75,
+            "key": false,
+            "size": 1085
+          },
+          {
+            "t": 1374.53,
+            "key": false,
+            "size": 1069
+          },
+          {
+            "t": 1391.19,
+            "key": false,
+            "size": 949
+          },
+          {
+            "t": 1408.7,
+            "key": false,
+            "size": 845
+          },
+          {
+            "t": 1449.53,
+            "key": false,
+            "size": 799
+          },
+          {
+            "t": 1475.11,
+            "key": false,
+            "size": 560
+          },
+          {
+            "t": 1492.88,
+            "key": false,
+            "size": 597
+          },
+          {
+            "t": 1533.72,
+            "key": false,
+            "size": 542
+          },
+          {
+            "t": 1553.65,
+            "key": false,
+            "size": 583
+          },
+          {
+            "t": 1606.43,
+            "key": false,
+            "size": 467
+          },
+          {
+            "t": 1623.75,
+            "key": false,
+            "size": 488
+          },
+          {
+            "t": 1640.95,
+            "key": false,
+            "size": 440
+          },
+          {
+            "t": 1659.14,
+            "key": false,
+            "size": 426
+          },
+          {
+            "t": 1701.23,
+            "key": false,
+            "size": 423
+          },
+          {
+            "t": 1718,
+            "key": false,
+            "size": 412
+          },
+          {
+            "t": 1735.48,
+            "key": false,
+            "size": 398
+          },
+          {
+            "t": 1754.78,
+            "key": false,
+            "size": 490
+          },
+          {
+            "t": 1807.99,
+            "key": false,
+            "size": 593
+          },
+          {
+            "t": 1826.18,
+            "key": false,
+            "size": 671
+          },
+          {
+            "t": 1843.64,
+            "key": false,
+            "size": 556
+          },
+          {
+            "t": 1882.47,
+            "key": false,
+            "size": 647
+          },
+          {
+            "t": 1905.3,
+            "key": false,
+            "size": 752
+          },
+          {
+            "t": 1940.14,
+            "key": false,
+            "size": 830
+          },
+          {
+            "t": 1957.07,
+            "key": false,
+            "size": 1009
+          },
+          {
+            "t": 1974.13,
+            "key": false,
+            "size": 914
+          },
+          {
+            "t": 1992.68,
+            "key": false,
+            "size": 888
+          },
+          {
+            "t": 2037.86,
+            "key": false,
+            "size": 895
+          },
+          {
+            "t": 2054.82,
+            "key": false,
+            "size": 947
+          },
+          {
+            "t": 2072.4,
+            "key": false,
+            "size": 868
+          },
+          {
+            "t": 2103.94,
+            "key": false,
+            "size": 862
+          },
+          {
+            "t": 2121.47,
+            "key": false,
+            "size": 894
+          },
+          {
+            "t": 2142.44,
+            "key": false,
+            "size": 629
+          },
+          {
+            "t": 2159.8,
+            "key": false,
+            "size": 574
+          },
+          {
+            "t": 2189.27,
+            "key": false,
+            "size": 685
+          },
+          {
+            "t": 2210.38,
+            "key": false,
+            "size": 552
+          },
+          {
+            "t": 2228.21,
+            "key": false,
+            "size": 704
+          },
+          {
+            "t": 2245.71,
+            "key": false,
+            "size": 721
+          },
+          {
+            "t": 2286.81,
+            "key": false,
+            "size": 723
+          },
+          {
+            "t": 2305.49,
+            "key": false,
+            "size": 772
+          },
+          {
+            "t": 2355.58,
+            "key": false,
+            "size": 620
+          },
+          {
+            "t": 2375.23,
+            "key": false,
+            "size": 732
+          },
+          {
+            "t": 2418.96,
+            "key": false,
+            "size": 421
+          },
+          {
+            "t": 2436.08,
+            "key": false,
+            "size": 366
+          },
+          {
+            "t": 2453.83,
+            "key": false,
+            "size": 349
+          },
+          {
+            "t": 2499.23,
+            "key": false,
+            "size": 334
+          },
+          {
+            "t": 2519.5,
+            "key": false,
+            "size": 336
+          },
+          {
+            "t": 2538.01,
+            "key": false,
+            "size": 334
+          },
+          {
+            "t": 2554.77,
+            "key": false,
+            "size": 336
+          },
+          {
+            "t": 2572.77,
+            "key": false,
+            "size": 334
+          },
+          {
+            "t": 3684,
+            "key": true,
+            "size": 358959
+          },
+          {
+            "t": 8684.27,
+            "key": false,
+            "size": 28640
+          }
+        ]
+      },
+      "hostLog": {
+        "path": "/tmp/secondscreen-before-raw-forced-browser-63613.log",
+        "lines": [
+          "22:17:23.245 INFO  warm anchor cached (init 667 B + 15 primed frames 445014 B)",
+          "22:17:27.258 INFO  client active 127.0.0.1:50290 1194x834@2.0x — 1 active",
+          "22:17:27.258 INFO  live mode on (warm anchor ready)",
+          "22:17:30.921 INFO  client active 127.0.0.1:50309 1186x750@1.0x — 2 active"
+        ]
+      },
+      "elapsedMs": 18112
+    },
+    "motion": {
+      "mode": "motion",
+      "description": "Raw viewer A active + cursor motion; headless Edge viewer B joins active while motion runs",
+      "viewerAFramesBeforeB": 53,
+      "joined": true,
+      "joinAt": 60.4,
+      "joinedAtNodeMs": 61280.5,
+      "pageLoadToJoinMs": 60.4,
+      "joinToFirstPresentedMs": 302.2,
+      "joinToPlayingMs": 286.3,
+      "joinToOverlayHiddenMs": -43.2,
+      "firstPresentedMediaTime": 0,
+      "presentedFrameCount": 5,
+      "firstFrames": [
+        {
+          "at": 362.6,
+          "mediaTime": 0,
+          "presentedFrames": 1
+        },
+        {
+          "at": 612.5,
+          "mediaTime": 0.166667,
+          "presentedFrames": 2
+        },
+        {
+          "at": 645.8,
+          "mediaTime": 0.183333,
+          "presentedFrames": 3
+        },
+        {
+          "at": 695.8,
+          "mediaTime": 0.216667,
+          "presentedFrames": 4
+        },
+        {
+          "at": 712.5,
+          "mediaTime": 0.233333,
+          "presentedFrames": 5
+        }
+      ],
+      "timedOut": false,
+      "atPresented": {
+        "frameCount": 1,
+        "video": {
+          "ct": 0.1767,
+          "rs": 1,
+          "paused": false,
+          "vw": 2388,
+          "vh": 1668,
+          "buffered": [
+            [
+              0,
+              0.2167
+            ]
+          ],
+          "error": null,
+          "stats": "waiting for first frame…"
+        },
+        "errors": []
+      },
+      "final": {
+        "joinAt": 60.4,
+        "passiveJoinAt": null,
+        "activateAt": null,
+        "playingAt": 346.7,
+        "overlayHiddenAt": 17.2,
+        "overlayHidden": true,
+        "frameCount": 5,
+        "firstFrames": [
+          {
+            "at": 362.6,
+            "mediaTime": 0,
+            "presentedFrames": 1
+          },
+          {
+            "at": 612.5,
+            "mediaTime": 0.166667,
+            "presentedFrames": 2
+          },
+          {
+            "at": 645.8,
+            "mediaTime": 0.183333,
+            "presentedFrames": 3
+          },
+          {
+            "at": 695.8,
+            "mediaTime": 0.216667,
+            "presentedFrames": 4
+          },
+          {
+            "at": 712.5,
+            "mediaTime": 0.233333,
+            "presentedFrames": 5
+          }
+        ],
+        "errors": [],
+        "sockets": [
+          1
+        ],
+        "video": {
+          "ct": 0.2176,
+          "rs": 2,
+          "paused": false,
+          "vw": 2388,
+          "vh": 1668,
+          "buffered": [
+            [
+              0,
+              0.4333
+            ]
+          ],
+          "error": null,
+          "stats": "idle · 0.0 Mb/s · 123 ms"
+        },
+        "badLogs": []
+      },
+      "consoleErrors": [],
+      "viewerA": {
+        "label": "A",
+        "frames": 103,
+        "keys": 2,
+        "bytes": 908658,
+        "keyBytes": 593215,
+        "initMs": 0.89,
+        "initCount": 1,
+        "firstFrameMs": 1.11,
+        "firstKeyMs": 1.11,
+        "closed": false,
+        "closedAfterJoinMs": null,
+        "errors": [],
+        "frameEvents": [
+          {
+            "t": 1.11,
+            "key": true,
+            "size": 234044
+          },
+          {
+            "t": 1.17,
+            "key": false,
+            "size": 108482
+          },
+          {
+            "t": 1.17,
+            "key": false,
+            "size": 30548
+          },
+          {
+            "t": 1.17,
+            "key": false,
+            "size": 12563
+          },
+          {
+            "t": 1.17,
+            "key": false,
+            "size": 5309
+          },
+          {
+            "t": 1.2,
+            "key": false,
+            "size": 2232
+          },
+          {
+            "t": 1.2,
+            "key": false,
+            "size": 30604
+          },
+          {
+            "t": 1.2,
+            "key": false,
+            "size": 13327
+          },
+          {
+            "t": 1.21,
+            "key": false,
+            "size": 5599
+          },
+          {
+            "t": 1.21,
+            "key": false,
+            "size": 728
+          },
+          {
+            "t": 1.21,
+            "key": false,
+            "size": 471
+          },
+          {
+            "t": 1.21,
+            "key": false,
+            "size": 373
+          },
+          {
+            "t": 1.21,
+            "key": false,
+            "size": 487
+          },
+          {
+            "t": 1.21,
+            "key": false,
+            "size": 375
+          },
+          {
+            "t": 1.21,
+            "key": false,
+            "size": 367
+          },
+          {
+            "t": 13.17,
+            "key": false,
+            "size": 380
+          },
+          {
+            "t": 833.05,
+            "key": false,
+            "size": 853
+          },
+          {
+            "t": 850.17,
+            "key": false,
+            "size": 611
+          },
+          {
+            "t": 892.88,
+            "key": false,
+            "size": 608
+          },
+          {
+            "t": 910.78,
+            "key": false,
+            "size": 570
+          },
+          {
+            "t": 932.7,
+            "key": false,
+            "size": 717
+          },
+          {
+            "t": 950.72,
+            "key": false,
+            "size": 617
+          },
+          {
+            "t": 968.77,
+            "key": false,
+            "size": 825
+          },
+          {
+            "t": 986.17,
+            "key": false,
+            "size": 802
+          },
+          {
+            "t": 1003.24,
+            "key": false,
+            "size": 708
+          },
+          {
+            "t": 1020.53,
+            "key": false,
+            "size": 755
+          },
+          {
+            "t": 1047.52,
+            "key": false,
+            "size": 805
+          },
+          {
+            "t": 1065.15,
+            "key": false,
+            "size": 813
+          },
+          {
+            "t": 1082.79,
+            "key": false,
+            "size": 713
+          },
+          {
+            "t": 1102.34,
+            "key": false,
+            "size": 616
+          },
+          {
+            "t": 1119.39,
+            "key": false,
+            "size": 583
+          },
+          {
+            "t": 1136.21,
+            "key": false,
+            "size": 780
+          },
+          {
+            "t": 1163.08,
+            "key": false,
+            "size": 815
+          },
+          {
+            "t": 1185.11,
+            "key": false,
+            "size": 853
+          },
+          {
+            "t": 1202.59,
+            "key": false,
+            "size": 915
+          },
+          {
+            "t": 1247.5,
+            "key": false,
+            "size": 956
+          },
+          {
+            "t": 1264.71,
+            "key": false,
+            "size": 942
+          },
+          {
+            "t": 1298.01,
+            "key": false,
+            "size": 1069
+          },
+          {
+            "t": 1315.14,
+            "key": false,
+            "size": 964
+          },
+          {
+            "t": 1335.62,
+            "key": false,
+            "size": 836
+          },
+          {
+            "t": 1352.66,
+            "key": false,
+            "size": 624
+          },
+          {
+            "t": 1370.3,
+            "key": false,
+            "size": 637
+          },
+          {
+            "t": 1409.48,
+            "key": false,
+            "size": 531
+          },
+          {
+            "t": 1426.31,
+            "key": false,
+            "size": 603
+          },
+          {
+            "t": 1446.67,
+            "key": false,
+            "size": 566
+          },
+          {
+            "t": 1478.68,
+            "key": false,
+            "size": 466
+          },
+          {
+            "t": 1497.56,
+            "key": false,
+            "size": 498
+          },
+          {
+            "t": 1514.64,
+            "key": false,
+            "size": 458
+          },
+          {
+            "t": 1531.76,
+            "key": false,
+            "size": 483
+          },
+          {
+            "t": 1552.34,
+            "key": false,
+            "size": 440
+          },
+          {
+            "t": 1569.4,
+            "key": false,
+            "size": 432
+          },
+          {
+            "t": 1586.15,
+            "key": false,
+            "size": 421
+          },
+          {
+            "t": 1603.3,
+            "key": false,
+            "size": 404
+          },
+          {
+            "t": 1631.55,
+            "key": false,
+            "size": 409
+          },
+          {
+            "t": 1653.02,
+            "key": false,
+            "size": 452
+          },
+          {
+            "t": 1704.56,
+            "key": false,
+            "size": 568
+          },
+          {
+            "t": 1744.68,
+            "key": false,
+            "size": 628
+          },
+          {
+            "t": 1766.43,
+            "key": false,
+            "size": 692
+          },
+          {
+            "t": 1787.06,
+            "key": false,
+            "size": 599
+          },
+          {
+            "t": 1802.33,
+            "key": false,
+            "size": 595
+          },
+          {
+            "t": 1844.14,
+            "key": false,
+            "size": 564
+          },
+          {
+            "t": 1861.48,
+            "key": false,
+            "size": 875
+          },
+          {
+            "t": 1894.98,
+            "key": false,
+            "size": 902
+          },
+          {
+            "t": 1913.25,
+            "key": false,
+            "size": 880
+          },
+          {
+            "t": 1931.25,
+            "key": false,
+            "size": 775
+          },
+          {
+            "t": 1982.16,
+            "key": false,
+            "size": 878
+          },
+          {
+            "t": 1996.08,
+            "key": false,
+            "size": 1049
+          },
+          {
+            "t": 2021.8,
+            "key": false,
+            "size": 886
+          },
+          {
+            "t": 2062.06,
+            "key": false,
+            "size": 894
+          },
+          {
+            "t": 2078.71,
+            "key": false,
+            "size": 639
+          },
+          {
+            "t": 2097.03,
+            "key": false,
+            "size": 592
+          },
+          {
+            "t": 2114.73,
+            "key": false,
+            "size": 710
+          },
+          {
+            "t": 2132.24,
+            "key": false,
+            "size": 568
+          },
+          {
+            "t": 2176.53,
+            "key": false,
+            "size": 731
+          },
+          {
+            "t": 2194.63,
+            "key": false,
+            "size": 712
+          },
+          {
+            "t": 2213.09,
+            "key": false,
+            "size": 692
+          },
+          {
+            "t": 2232.08,
+            "key": false,
+            "size": 648
+          },
+          {
+            "t": 2244.19,
+            "key": true,
+            "size": 359171
+          },
+          {
+            "t": 2265.48,
+            "key": false,
+            "size": 28903
+          },
+          {
+            "t": 2298.4,
+            "key": false,
+            "size": 10372
+          },
+          {
+            "t": 2315.52,
+            "key": false,
+            "size": 3656
+          },
+          {
+            "t": 2332.83,
+            "key": false,
+            "size": 1675
+          },
+          {
+            "t": 2349.56,
+            "key": false,
+            "size": 945
+          },
+          {
+            "t": 2367.2,
+            "key": false,
+            "size": 967
+          },
+          {
+            "t": 2410.8,
+            "key": false,
+            "size": 772
+          },
+          {
+            "t": 2428.13,
+            "key": false,
+            "size": 727
+          },
+          {
+            "t": 2446.69,
+            "key": false,
+            "size": 933
+          },
+          {
+            "t": 2493.25,
+            "key": false,
+            "size": 788
+          },
+          {
+            "t": 2511.78,
+            "key": false,
+            "size": 720
+          },
+          {
+            "t": 2529.85,
+            "key": false,
+            "size": 630
+          },
+          {
+            "t": 2548.55,
+            "key": false,
+            "size": 525
+          },
+          {
+            "t": 2599.05,
+            "key": false,
+            "size": 552
+          },
+          {
+            "t": 2616.3,
+            "key": false,
+            "size": 540
+          },
+          {
+            "t": 2634.05,
+            "key": false,
+            "size": 687
+          },
+          {
+            "t": 2653.47,
+            "key": false,
+            "size": 768
+          },
+          {
+            "t": 2697.72,
+            "key": false,
+            "size": 818
+          },
+          {
+            "t": 2715.58,
+            "key": false,
+            "size": 902
+          },
+          {
+            "t": 2764.32,
+            "key": false,
+            "size": 997
+          },
+          {
+            "t": 2782.05,
+            "key": false,
+            "size": 918
+          },
+          {
+            "t": 2801.29,
+            "key": false,
+            "size": 974
+          },
+          {
+            "t": 2819.3,
+            "key": false,
+            "size": 947
+          },
+          {
+            "t": 2848.07,
+            "key": false,
+            "size": 706
+          },
+          {
+            "t": 2868.38,
+            "key": false,
+            "size": 949
+          },
+          {
+            "t": 2910.92,
+            "key": false,
+            "size": 1001
+          },
+          {
+            "t": 2932.04,
+            "key": false,
+            "size": 809
+          }
+        ]
+      },
+      "hostLog": {
+        "path": "/tmp/secondscreen-before-motion-63613.log",
+        "lines": [
+          "22:17:42.380 INFO  warm anchor cached (init 667 B + 15 primed frames 445509 B)",
+          "22:17:46.391 INFO  client active 127.0.0.1:50331 1194x834@2.0x — 1 active",
+          "22:17:46.392 INFO  live mode on (warm anchor ready)",
+          "22:17:48.618 INFO  client active 127.0.0.1:50343 1186x750@1.0x — 2 active"
+        ]
+      },
+      "elapsedMs": 9077
+    },
+    "motion-regression": {
+      "mode": "motion-regression",
+      "description": "Edge viewer A already playing; cursor motion; Edge viewer B joins; verify A keeps advancing without errors",
+      "viewerAFirstPresentedMs": 107.4,
+      "viewerAFramesBeforeB": 7,
+      "viewerAFramesAfterB": 82,
+      "viewerAFramesDeltaAfterB": 75,
+      "viewerAMediaTimeAdvanceAfterB": 1.3167,
+      "viewerAErrors": [],
+      "viewerABadLogs": [],
+      "viewerAVideo": {
+        "ct": 1.573,
+        "rs": 4,
+        "paused": false,
+        "vw": 2388,
+        "vh": 1668,
+        "buffered": [
+          [
+            0,
+            1.7833
+          ]
+        ],
+        "error": null,
+        "stats": "37 fps · 3.4 Mb/s · 208 ms"
+      },
+      "viewerBJoinToFirstPresentedMs": 303,
+      "viewerBTimedOut": false,
+      "viewerBErrors": [],
+      "viewerBBadLogs": [],
+      "viewerBVideo": {
+        "ct": 0.7001,
+        "rs": 2,
+        "paused": false,
+        "vw": 2388,
+        "vh": 1668,
+        "buffered": [
+          [
+            0,
+            0.9167
+          ]
+        ],
+        "error": null,
+        "stats": "40 fps · 3.4 Mb/s · 203 ms"
+      },
+      "viewerAInitial": {
+        "frameCount": 4
+      },
+      "hostLog": {
+        "path": "/tmp/secondscreen-before-motion-regression-63613.log",
+        "lines": [
+          "22:17:51.793 INFO  warm anchor cached (init 667 B + 15 primed frames 445182 B)",
+          "22:17:56.381 INFO  client active 127.0.0.1:50381 1186x750@1.0x — 1 active",
+          "22:17:56.381 INFO  live mode on (warm anchor ready)",
+          "22:17:58.083 INFO  client active 127.0.0.1:50397 1186x750@1.0x — 2 active"
+        ]
+      },
+      "elapsedMs": 10021
+    },
+    "dropped": {
+      "mode": "dropped",
+      "description": "Raw A stops all traffic without closing; Edge B joins after ~6.4 s while A still active; wait for old A heartbeat drop; pulse motion",
+      "silentAtMs": 87.2,
+      "aStillOpenAtBJoin": true,
+      "reconnectAtMsAfterAJoin": 6382.3,
+      "reconnectAtMsAfterSilence": 6295.1,
+      "oldAClosedAtMsAfterAJoin": 9082.9,
+      "oldAWasDroppedByServer": true,
+      "joined": true,
+      "joinAt": 36.9,
+      "joinedAtNodeMs": 84313.1,
+      "pageLoadToJoinMs": 36.9,
+      "joinToFirstPresentedMs": null,
+      "joinToPlayingMs": null,
+      "joinToOverlayHiddenMs": -14.6,
+      "firstPresentedMediaTime": null,
+      "presentedFrameCount": 0,
+      "firstFrames": [],
+      "timedOut": true,
+      "atPresented": null,
+      "final": {
+        "joinAt": 36.9,
+        "passiveJoinAt": null,
+        "activateAt": null,
+        "playingAt": null,
+        "overlayHiddenAt": 22.3,
+        "overlayHidden": true,
+        "frameCount": 0,
+        "firstFrames": [],
+        "errors": [],
+        "sockets": [
+          1
+        ],
+        "video": {
+          "ct": 0,
+          "rs": 1,
+          "paused": false,
+          "vw": 2388,
+          "vh": 1668,
+          "buffered": [
+            [
+              0,
+              0.0333
+            ]
+          ],
+          "error": null,
+          "stats": "idle · 0.0 Mb/s · 17 ms"
+        },
+        "badLogs": []
+      },
+      "consoleErrors": [],
+      "postRemovalBeforePulse": {
+        "joinAt": 36.9,
+        "passiveJoinAt": null,
+        "activateAt": null,
+        "playingAt": null,
+        "overlayHiddenAt": 22.3,
+        "overlayHidden": true,
+        "frameCount": 0,
+        "firstFrames": [],
+        "errors": [],
+        "sockets": [
+          1
+        ],
+        "video": {
+          "ct": 0,
+          "rs": 1,
+          "paused": false,
+          "vw": 2388,
+          "vh": 1668,
+          "buffered": [
+            [
+              0,
+              0.0333
+            ]
+          ],
+          "error": null,
+          "stats": "idle · 0.0 Mb/s · 17 ms"
+        },
+        "badLogs": []
+      },
+      "postRemovalAfterPulse": {
+        "joinAt": 36.9,
+        "passiveJoinAt": null,
+        "activateAt": null,
+        "playingAt": 9989,
+        "overlayHiddenAt": 22.3,
+        "overlayHidden": true,
+        "frameCount": 26,
+        "firstFrames": [
+          {
+            "at": 9999.1,
+            "mediaTime": 0,
+            "presentedFrames": 1
+          },
+          {
+            "at": 10349.1,
+            "mediaTime": 0.166667,
+            "presentedFrames": 2
+          },
+          {
+            "at": 10382.4,
+            "mediaTime": 0.183333,
+            "presentedFrames": 3
+          },
+          {
+            "at": 10415.7,
+            "mediaTime": 0.216667,
+            "presentedFrames": 4
+          },
+          {
+            "at": 10432.4,
+            "mediaTime": 0.233333,
+            "presentedFrames": 5
+          },
+          {
+            "at": 10465.8,
+            "mediaTime": 0.25,
+            "presentedFrames": 6
+          },
+          {
+            "at": 10482.4,
+            "mediaTime": 0.266667,
+            "presentedFrames": 7
+          },
+          {
+            "at": 10499.1,
+            "mediaTime": 0.283333,
+            "presentedFrames": 8
+          },
+          {
+            "at": 10582.4,
+            "mediaTime": 0.316667,
+            "presentedFrames": 9
+          },
+          {
+            "at": 10632.4,
+            "mediaTime": 0.35,
+            "presentedFrames": 11
+          }
+        ],
+        "errors": [],
+        "sockets": [
+          1
+        ],
+        "video": {
+          "ct": 0.6565,
+          "rs": 2,
+          "paused": false,
+          "vw": 2388,
+          "vh": 1668,
+          "buffered": [
+            [
+              0,
+              0.8667
+            ]
+          ],
+          "error": null,
+          "stats": "idle · 0.0 Mb/s · 17 ms"
+        },
+        "badLogs": [
+          {
+            "at": 10003,
+            "text": "playback stalled with 0.22 s buffered; nudging"
+          }
+        ]
+      },
+      "postRemovalFrameDelta": 26,
+      "postRemovalMediaTimeAdvance": 0.6667,
+      "postRemovalSockets": [
+        1
+      ],
+      "hostLog": {
+        "path": "/tmp/secondscreen-before-dropped-63613.log",
+        "lines": [
+          "22:18:01.289 INFO  warm anchor cached (init 667 B + 15 primed frames 444875 B)",
+          "22:18:05.338 INFO  client active 127.0.0.1:50414 1194x834@2.0x — 1 active",
+          "22:18:05.338 INFO  live mode on (warm anchor ready)",
+          "22:18:11.710 INFO  client active 127.0.0.1:50427 1186x750@1.0x — 2 active",
+          "22:18:14.415 INFO  client left 127.0.0.1:50414 — 1 active"
+        ]
+      },
+      "elapsedMs": 23155
+    },
+    "many": {
+      "mode": "many",
+      "description": "20 active raw viewers + headless Edge joining active on a static screen",
+      "rawClientCount": 20,
+      "rawAllOk": false,
+      "rawClients": [
+        {
+          "label": "raw-1",
+          "ok": true,
+          "frames": 35,
+          "keys": 20,
+          "initCount": 1,
+          "bytes": 7263424,
+          "firstFrameKey": true,
+          "errors": []
+        },
+        {
+          "label": "raw-2",
+          "ok": true,
+          "frames": 19,
+          "keys": 19,
+          "initCount": 1,
+          "bytes": 6817913,
+          "firstFrameKey": true,
+          "errors": []
+        },
+        {
+          "label": "raw-3",
+          "ok": true,
+          "frames": 18,
+          "keys": 18,
+          "initCount": 1,
+          "bytes": 6459075,
+          "firstFrameKey": true,
+          "errors": []
+        },
+        {
+          "label": "raw-4",
+          "ok": true,
+          "frames": 17,
+          "keys": 17,
+          "initCount": 1,
+          "bytes": 6100238,
+          "firstFrameKey": true,
+          "errors": []
+        },
+        {
+          "label": "raw-5",
+          "ok": true,
+          "frames": 16,
+          "keys": 16,
+          "initCount": 1,
+          "bytes": 5741400,
+          "firstFrameKey": true,
+          "errors": []
+        },
+        {
+          "label": "raw-6",
+          "ok": true,
+          "frames": 15,
+          "keys": 15,
+          "initCount": 1,
+          "bytes": 5382563,
+          "firstFrameKey": true,
+          "errors": []
+        },
+        {
+          "label": "raw-7",
+          "ok": false,
+          "frames": 14,
+          "keys": 14,
+          "initCount": 1,
+          "bytes": 5023725,
+          "firstFrameKey": true,
+          "errors": []
+        },
+        {
+          "label": "raw-8",
+          "ok": false,
+          "frames": 13,
+          "keys": 13,
+          "initCount": 1,
+          "bytes": 4664888,
+          "firstFrameKey": true,
+          "errors": []
+        },
+        {
+          "label": "raw-9",
+          "ok": false,
+          "frames": 12,
+          "keys": 12,
+          "initCount": 1,
+          "bytes": 4306050,
+          "firstFrameKey": true,
+          "errors": []
+        },
+        {
+          "label": "raw-10",
+          "ok": false,
+          "frames": 11,
+          "keys": 11,
+          "initCount": 1,
+          "bytes": 3947213,
+          "firstFrameKey": true,
+          "errors": []
+        },
+        {
+          "label": "raw-11",
+          "ok": false,
+          "frames": 10,
+          "keys": 10,
+          "initCount": 1,
+          "bytes": 3588375,
+          "firstFrameKey": true,
+          "errors": []
+        },
+        {
+          "label": "raw-12",
+          "ok": false,
+          "frames": 9,
+          "keys": 9,
+          "initCount": 1,
+          "bytes": 3229538,
+          "firstFrameKey": true,
+          "errors": []
+        },
+        {
+          "label": "raw-13",
+          "ok": false,
+          "frames": 8,
+          "keys": 8,
+          "initCount": 1,
+          "bytes": 2870700,
+          "firstFrameKey": true,
+          "errors": []
+        },
+        {
+          "label": "raw-14",
+          "ok": false,
+          "frames": 7,
+          "keys": 7,
+          "initCount": 1,
+          "bytes": 2511863,
+          "firstFrameKey": true,
+          "errors": []
+        },
+        {
+          "label": "raw-15",
+          "ok": false,
+          "frames": 6,
+          "keys": 6,
+          "initCount": 1,
+          "bytes": 2153025,
+          "firstFrameKey": true,
+          "errors": []
+        },
+        {
+          "label": "raw-16",
+          "ok": false,
+          "frames": 5,
+          "keys": 5,
+          "initCount": 1,
+          "bytes": 1794188,
+          "firstFrameKey": true,
+          "errors": []
+        },
+        {
+          "label": "raw-17",
+          "ok": false,
+          "frames": 4,
+          "keys": 4,
+          "initCount": 1,
+          "bytes": 1435350,
+          "firstFrameKey": true,
+          "errors": []
+        },
+        {
+          "label": "raw-18",
+          "ok": false,
+          "frames": 3,
+          "keys": 3,
+          "initCount": 1,
+          "bytes": 1076513,
+          "firstFrameKey": true,
+          "errors": []
+        },
+        {
+          "label": "raw-19",
+          "ok": false,
+          "frames": 2,
+          "keys": 2,
+          "initCount": 1,
+          "bytes": 717675,
+          "firstFrameKey": true,
+          "errors": []
+        },
+        {
+          "label": "raw-20",
+          "ok": false,
+          "frames": 1,
+          "keys": 1,
+          "initCount": 1,
+          "bytes": 358838,
+          "firstFrameKey": true,
+          "errors": []
+        }
+      ],
+      "rawFrameCountsBeforeEdge": [
+        81,
+        65,
+        64,
+        63,
+        62,
+        61,
+        60,
+        59,
+        58,
+        57,
+        56,
+        55,
+        54,
+        53,
+        52,
+        51,
+        50,
+        49,
+        48,
+        47
+      ],
+      "rawFrameCountsAfterPulse": [
+        81,
+        65,
+        64,
+        63,
+        62,
+        61,
+        60,
+        59,
+        58,
+        57,
+        56,
+        55,
+        54,
+        53,
+        52,
+        51,
+        50,
+        49,
+        48,
+        47
+      ],
+      "joined": true,
+      "joinAt": 41.4,
+      "joinedAtNodeMs": 103562,
+      "pageLoadToJoinMs": 41.4,
+      "joinToFirstPresentedMs": null,
+      "joinToPlayingMs": null,
+      "joinToOverlayHiddenMs": -29.8,
+      "firstPresentedMediaTime": null,
+      "presentedFrameCount": 0,
+      "firstFrames": [],
+      "timedOut": true,
+      "atPresented": null,
+      "final": {
+        "joinAt": 41.4,
+        "passiveJoinAt": null,
+        "activateAt": null,
+        "playingAt": null,
+        "overlayHiddenAt": 11.6,
+        "overlayHidden": true,
+        "frameCount": 0,
+        "firstFrames": [],
+        "errors": [],
+        "sockets": [
+          1
+        ],
+        "video": {
+          "ct": 0,
+          "rs": 1,
+          "paused": false,
+          "vw": 2388,
+          "vh": 1668,
+          "buffered": [
+            [
+              0,
+              0.0333
+            ]
+          ],
+          "error": null,
+          "stats": "idle · 0.0 Mb/s · 17 ms"
+        },
+        "badLogs": []
+      },
+      "consoleErrors": [],
+      "viewerBErrors": [],
+      "viewerBVideo": {
+        "ct": 0,
+        "rs": 1,
+        "paused": false,
+        "vw": 2388,
+        "vh": 1668,
+        "buffered": [
+          [
+            0,
+            0.0333
+          ]
+        ],
+        "error": null,
+        "stats": "idle · 0.0 Mb/s · 17 ms"
+      },
+      "hostSample": {
+        "samples": [
+          {
+            "t": 0.06,
+            "cpu": 1.1,
+            "rssMB": 58.7
+          },
+          {
+            "t": 0.33,
+            "cpu": 0.5,
+            "rssMB": 58.7
+          },
+          {
+            "t": 0.66,
+            "cpu": 0.1,
+            "rssMB": 58.7
+          },
+          {
+            "t": 0.94,
+            "cpu": 2.2,
+            "rssMB": 55.7
+          },
+          {
+            "t": 1.24,
+            "cpu": 0.7,
+            "rssMB": 55.7
+          },
+          {
+            "t": 1.53,
+            "cpu": 0.3,
+            "rssMB": 55.7
+          },
+          {
+            "t": 1.82,
+            "cpu": 1,
+            "rssMB": 55.7
+          },
+          {
+            "t": 2.13,
+            "cpu": 0.4,
+            "rssMB": 55.7
+          }
+        ],
+        "hostCpuPercent": {
+          "n": 8,
+          "mean": 0.79,
+          "median": 0.6,
+          "min": 0.1,
+          "max": 2.2
+        },
+        "hostRssMB": {
+          "n": 8,
+          "mean": 56.82,
+          "median": 55.7,
+          "min": 55.7,
+          "max": 58.7
+        }
+      },
+      "hostLog": {
+        "path": "/tmp/secondscreen-before-many-63613.log",
+        "lines": [
+          "22:18:28.833 INFO  client active 127.0.0.1:50448 1194x834@2.0x — 4 active",
+          "22:18:28.852 INFO  client active 127.0.0.1:50449 1194x834@2.0x — 5 active",
+          "22:18:28.870 INFO  client active 127.0.0.1:50450 1194x834@2.0x — 6 active",
+          "22:18:28.888 INFO  client active 127.0.0.1:50451 1194x834@2.0x — 7 active",
+          "22:18:28.907 INFO  client active 127.0.0.1:50452 1194x834@2.0x — 8 active",
+          "22:18:28.925 INFO  client active 127.0.0.1:50453 1194x834@2.0x — 9 active",
+          "22:18:28.944 INFO  client active 127.0.0.1:50454 1194x834@2.0x — 10 active",
+          "22:18:28.961 INFO  client active 127.0.0.1:50455 1194x834@2.0x — 11 active",
+          "22:18:28.978 INFO  client active 127.0.0.1:50456 1194x834@2.0x — 12 active",
+          "22:18:28.996 INFO  client active 127.0.0.1:50457 1194x834@2.0x — 13 active",
+          "22:18:29.014 INFO  client active 127.0.0.1:50458 1194x834@2.0x — 14 active",
+          "22:18:29.031 INFO  client active 127.0.0.1:50459 1194x834@2.0x — 15 active",
+          "22:18:29.049 INFO  client active 127.0.0.1:50460 1194x834@2.0x — 16 active",
+          "22:18:29.066 INFO  client active 127.0.0.1:50461 1194x834@2.0x — 17 active",
+          "22:18:29.084 INFO  client active 127.0.0.1:50462 1194x834@2.0x — 18 active",
+          "22:18:29.101 INFO  client active 127.0.0.1:50463 1194x834@2.0x — 19 active",
+          "22:18:29.120 INFO  client active 127.0.0.1:50464 1194x834@2.0x — 20 active",
+          "22:18:30.956 INFO  client active 127.0.0.1:50477 1186x750@1.0x — 21 active"
+        ]
+      },
+      "elapsedMs": 18291
+    },
+    "throttle": {
+      "mode": "throttle",
+      "description": "Static raw A active; Edge B joining over CDP Network.emulateNetworkConditions 1 Mbps / 150 ms RTT",
+      "throttle": {
+        "mbps": 1,
+        "latencyMs": 150,
+        "downloadBytesPerSec": 125000,
+        "uploadBytesPerSec": 125000
+      },
+      "waitMs": 12000,
+      "joined": true,
+      "joinAt": 608.6,
+      "joinedAtNodeMs": 121987.2,
+      "pageLoadToJoinMs": 608.6,
+      "joinToFirstPresentedMs": null,
+      "joinToPlayingMs": null,
+      "joinToOverlayHiddenMs": -162.4,
+      "firstPresentedMediaTime": null,
+      "presentedFrameCount": 0,
+      "firstFrames": [],
+      "timedOut": true,
+      "atPresented": null,
+      "final": {
+        "joinAt": 608.6,
+        "passiveJoinAt": null,
+        "activateAt": null,
+        "playingAt": null,
+        "overlayHiddenAt": 446.2,
+        "overlayHidden": true,
+        "frameCount": 0,
+        "firstFrames": [],
+        "errors": [],
+        "sockets": [
+          1
+        ],
+        "video": {
+          "ct": 0,
+          "rs": 1,
+          "paused": false,
+          "vw": 2388,
+          "vh": 1668,
+          "buffered": [
+            [
+              0,
+              0.0667
+            ]
+          ],
+          "error": null,
+          "stats": "idle · 0.0 Mb/s · 33 ms"
+        },
+        "badLogs": []
+      },
+      "consoleErrors": [],
+      "viewerA": {
+        "label": "A",
+        "frames": 20,
+        "keys": 2,
+        "bytes": 846231,
+        "keyBytes": 592655,
+        "initMs": 1.79,
+        "initCount": 1,
+        "firstFrameMs": 2.26,
+        "firstKeyMs": 2.26,
+        "closed": false,
+        "closedAfterJoinMs": null,
+        "errors": [],
+        "frameEvents": [
+          {
+            "t": 2.26,
+            "key": true,
+            "size": 233843
+          },
+          {
+            "t": 2.37,
+            "key": false,
+            "size": 108525
+          },
+          {
+            "t": 2.38,
+            "key": false,
+            "size": 30523
+          },
+          {
+            "t": 2.38,
+            "key": false,
+            "size": 12550
+          },
+          {
+            "t": 2.38,
+            "key": false,
+            "size": 5263
+          },
+          {
+            "t": 2.39,
+            "key": false,
+            "size": 2207
+          },
+          {
+            "t": 2.43,
+            "key": false,
+            "size": 30527
+          },
+          {
+            "t": 2.44,
+            "key": false,
+            "size": 13268
+          },
+          {
+            "t": 2.44,
+            "key": false,
+            "size": 5510
+          },
+          {
+            "t": 2.45,
+            "key": false,
+            "size": 758
+          },
+          {
+            "t": 2.45,
+            "key": false,
+            "size": 401
+          },
+          {
+            "t": 2.45,
+            "key": false,
+            "size": 347
+          },
+          {
+            "t": 2.46,
+            "key": false,
+            "size": 385
+          },
+          {
+            "t": 2.48,
+            "key": false,
+            "size": 372
+          },
+          {
+            "t": 2.48,
+            "key": false,
+            "size": 356
+          },
+          {
+            "t": 15.99,
+            "key": false,
+            "size": 444
+          },
+          {
+            "t": 1921.56,
+            "key": true,
+            "size": 358812
+          },
+          {
+            "t": 6923.74,
+            "key": false,
+            "size": 28627
+          },
+          {
+            "t": 11924.8,
+            "key": false,
+            "size": 10015
+          },
+          {
+            "t": 12550.39,
+            "key": false,
+            "size": 3498
+          }
+        ]
+      },
+      "hostLog": {
+        "path": "/tmp/secondscreen-before-throttle-63613.log",
+        "lines": [
+          "22:18:43.471 INFO  warm anchor cached (init 667 B + 15 primed frames 444835 B)",
+          "22:18:47.495 INFO  client active 127.0.0.1:50500 1194x834@2.0x — 1 active",
+          "22:18:47.495 INFO  live mode on (warm anchor ready)",
+          "22:18:49.401 INFO  client active 127.0.0.1:50512 1186x750@1.0x — 2 active"
+        ]
+      },
+      "elapsedMs": 19549
+    },
+    "old-device": {
+      "mode": "old-device",
+      "description": "Static raw A active; Edge B joining with CDP Emulation.setCPUThrottlingRate 6x",
+      "cpuThrottlingRate": 6,
+      "waitMs": 12000,
+      "joined": true,
+      "joinAt": 116.9,
+      "joinedAtNodeMs": 141713,
+      "pageLoadToJoinMs": 116.9,
+      "joinToFirstPresentedMs": null,
+      "joinToPlayingMs": null,
+      "joinToOverlayHiddenMs": -61.5,
+      "firstPresentedMediaTime": null,
+      "presentedFrameCount": 0,
+      "firstFrames": [],
+      "timedOut": true,
+      "atPresented": null,
+      "final": {
+        "joinAt": 116.9,
+        "passiveJoinAt": null,
+        "activateAt": null,
+        "playingAt": null,
+        "overlayHiddenAt": 55.4,
+        "overlayHidden": true,
+        "frameCount": 0,
+        "firstFrames": [],
+        "errors": [],
+        "sockets": [
+          1
+        ],
+        "video": {
+          "ct": 0,
+          "rs": 1,
+          "paused": false,
+          "vw": 2388,
+          "vh": 1668,
+          "buffered": [
+            [
+              0,
+              0.05
+            ]
+          ],
+          "error": null,
+          "stats": "idle · 0.0 Mb/s · 17 ms"
+        },
+        "badLogs": []
+      },
+      "consoleErrors": [],
+      "viewerA": {
+        "label": "A",
+        "frames": 19,
+        "keys": 2,
+        "bytes": 843047,
+        "keyBytes": 592659,
+        "initMs": 2.77,
+        "initCount": 1,
+        "firstFrameMs": 3.42,
+        "firstKeyMs": 3.42,
+        "closed": false,
+        "closedAfterJoinMs": null,
+        "errors": [],
+        "frameEvents": [
+          {
+            "t": 3.42,
+            "key": true,
+            "size": 233848
+          },
+          {
+            "t": 3.62,
+            "key": false,
+            "size": 108532
+          },
+          {
+            "t": 3.63,
+            "key": false,
+            "size": 30555
+          },
+          {
+            "t": 3.64,
+            "key": false,
+            "size": 12579
+          },
+          {
+            "t": 3.65,
+            "key": false,
+            "size": 5291
+          },
+          {
+            "t": 3.75,
+            "key": false,
+            "size": 2182
+          },
+          {
+            "t": 3.76,
+            "key": false,
+            "size": 30616
+          },
+          {
+            "t": 3.76,
+            "key": false,
+            "size": 13292
+          },
+          {
+            "t": 3.77,
+            "key": false,
+            "size": 5516
+          },
+          {
+            "t": 3.77,
+            "key": false,
+            "size": 750
+          },
+          {
+            "t": 3.77,
+            "key": false,
+            "size": 386
+          },
+          {
+            "t": 3.77,
+            "key": false,
+            "size": 421
+          },
+          {
+            "t": 3.77,
+            "key": false,
+            "size": 384
+          },
+          {
+            "t": 3.78,
+            "key": false,
+            "size": 354
+          },
+          {
+            "t": 3.81,
+            "key": false,
+            "size": 447
+          },
+          {
+            "t": 18.76,
+            "key": false,
+            "size": 450
+          },
+          {
+            "t": 1432.19,
+            "key": true,
+            "size": 358811
+          },
+          {
+            "t": 6433.09,
+            "key": false,
+            "size": 28623
+          },
+          {
+            "t": 11434.06,
+            "key": false,
+            "size": 10010
+          }
+        ]
+      },
+      "hostLog": {
+        "path": "/tmp/secondscreen-before-old-device-63613.log",
+        "lines": [
+          "22:19:03.652 INFO  warm anchor cached (init 667 B + 15 primed frames 445153 B)",
+          "22:19:07.691 INFO  client active 127.0.0.1:50541 1194x834@2.0x — 1 active",
+          "22:19:07.691 INFO  live mode on (warm anchor ready)",
+          "22:19:09.106 INFO  client active 127.0.0.1:50554 1186x750@1.0x — 2 active"
+        ]
+      },
+      "elapsedMs": 19508
+    },
+    "first-viewer": {
+      "mode": "first-viewer",
+      "description": "Sole raw first-viewer warm burst + sole Edge passive prewarm then real button tap",
+      "rawFirstViewer": {
+        "gotWarmBurst": true,
+        "initMs": 2.96,
+        "firstKeyMs": 3.21,
+        "all15FramesMs": 3.49,
+        "stats": {
+          "label": "A-first",
+          "frames": 15,
+          "keys": 1,
+          "bytes": 444928,
+          "keyBytes": 233894,
+          "initMs": 2.96,
+          "initCount": 1,
+          "firstFrameMs": 3.21,
+          "firstKeyMs": 3.21,
+          "closed": false,
+          "closedAfterJoinMs": null,
+          "errors": [],
+          "frameEvents": [
+            {
+              "t": 3.21,
+              "key": true,
+              "size": 233894
+            },
+            {
+              "t": 3.37,
+              "key": false,
+              "size": 108543
+            },
+            {
+              "t": 3.38,
+              "key": false,
+              "size": 30635
+            },
+            {
+              "t": 3.38,
+              "key": false,
+              "size": 12559
+            },
+            {
+              "t": 3.39,
+              "key": false,
+              "size": 5247
+            },
+            {
+              "t": 3.45,
+              "key": false,
+              "size": 2192
+            },
+            {
+              "t": 3.45,
+              "key": false,
+              "size": 30436
+            },
+            {
+              "t": 3.46,
+              "key": false,
+              "size": 13260
+            },
+            {
+              "t": 3.46,
+              "key": false,
+              "size": 5547
+            },
+            {
+              "t": 3.46,
+              "key": false,
+              "size": 726
+            },
+            {
+              "t": 3.46,
+              "key": false,
+              "size": 427
+            },
+            {
+              "t": 3.47,
+              "key": false,
+              "size": 367
+            },
+            {
+              "t": 3.47,
+              "key": false,
+              "size": 347
+            },
+            {
+              "t": 3.49,
+              "key": false,
+              "size": 373
+            },
+            {
+              "t": 3.49,
+              "key": false,
+              "size": 375
+            }
+          ]
+        }
+      },
+      "passiveJoinToPreloaded": {
+        "joinAt": null,
+        "passiveJoinAt": 48.5,
+        "activateAt": null,
+        "clickAt": null,
+        "playingAt": null,
+        "overlayHiddenAt": null,
+        "overlayHidden": false,
+        "frameCount": 0,
+        "firstFrameAt": null,
+        "firstAfterJoinAt": null,
+        "firstAfterJoinMediaTime": null,
+        "firstAfterActivateAt": null,
+        "firstAfterClickAt": null,
+        "lastFrameAt": null,
+        "lastMediaTime": null,
+        "presentedFrames": 0,
+        "errors": [],
+        "sockets": [
+          1
+        ],
+        "video": {
+          "ct": 0,
+          "rs": 1,
+          "paused": true,
+          "vw": 2388,
+          "vh": 1668,
+          "buffered": [
+            [
+              0,
+              0.25
+            ]
+          ],
+          "error": null,
+          "stats": "connecting…"
+        }
+      },
+      "preClick": {
+        "joinAt": null,
+        "passiveJoinAt": 48.5,
+        "activateAt": null,
+        "playingAt": null,
+        "overlayHiddenAt": null,
+        "overlayHidden": false,
+        "frameCount": 1,
+        "firstFrames": [
+          {
+            "at": 166.9,
+            "mediaTime": 0,
+            "presentedFrames": 1
+          }
+        ],
+        "errors": [],
+        "sockets": [
+          1
+        ],
+        "video": {
+          "ct": 0,
+          "rs": 4,
+          "paused": true,
+          "vw": 2388,
+          "vh": 1668,
+          "buffered": [
+            [
+              0,
+              0.25
+            ]
+          ],
+          "error": null,
+          "stats": "connecting…"
+        },
+        "badLogs": []
+      },
+      "clickAt": 518.3,
+      "clickToFirstPresentedMs": 31.9,
+      "clickToPlayingMs": 7.3,
+      "clickToOverlayHiddenMs": 1.6,
+      "timedOut": false,
+      "final": {
+        "joinAt": null,
+        "passiveJoinAt": 48.5,
+        "activateAt": 519.5,
+        "playingAt": 525.6,
+        "overlayHiddenAt": 519.9,
+        "overlayHidden": true,
+        "frameCount": 2,
+        "firstFrames": [
+          {
+            "at": 166.9,
+            "mediaTime": 0,
+            "presentedFrames": 1
+          },
+          {
+            "at": 550.2,
+            "mediaTime": 0.033333,
+            "presentedFrames": 2
+          }
+        ],
+        "errors": [],
+        "sockets": [
+          1
+        ],
+        "video": {
+          "ct": 0.2267,
+          "rs": 1,
+          "paused": false,
+          "vw": 2388,
+          "vh": 1668,
+          "buffered": [
+            [
+              0,
+              0.2667
+            ]
+          ],
+          "error": null,
+          "stats": "idle · 0.0 Mb/s · 250 ms"
+        },
+        "badLogs": []
+      },
+      "consoleErrors": [],
+      "hostLog": {
+        "path": "/tmp/secondscreen-before-first-viewer-63613.log",
+        "lines": [
+          "22:19:22.760 INFO  warm anchor cached (init 667 B + 15 primed frames 444928 B)",
+          "22:19:26.796 INFO  client active 127.0.0.1:50569 1194x834@2.0x — 1 active",
+          "22:19:26.797 INFO  live mode on (warm anchor ready)",
+          "22:19:26.798 INFO  client left 127.0.0.1:50569 — 0 active",
+          "22:19:26.799 INFO  live mode off; re-anchoring warm cache",
+          "22:19:26.986 INFO  warm anchor cached (init 667 B + 15 primed frames 405987 B)",
+          "22:19:28.441 INFO  client active 127.0.0.1:50585 1186x750@1.0x — 1 active",
+          "22:19:28.441 INFO  live mode on (warm anchor ready)"
+        ]
+      },
+      "elapsedMs": 7253
+    }
+  }
+}

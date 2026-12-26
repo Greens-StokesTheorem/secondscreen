@@ -1,0 +1,26 @@
+{
+  "mode": "static",
+  "httpPort": 18787,
+  "wsPort": 18788,
+  "waitMs": 9000,
+  "pageLoadToJoinMs": 49.1,
+  "joinToFirstPresentedMs": null,
+  "joinToPlayingMs": null,
+  "joinToOverlayHiddenMs": -30.9,
+  "presentedFrameCount": 0,
+  "firstFrames": [],
+  "video": {
+    "ct": 0,
+    "rs": 1,
+    "paused": false,
+    "vw": 2388,
+    "vh": 1668,
+    "buffered": [
+      0,
+      0.033333
+    ],
+    "stats": "idle · 0.0 Mb/s · 17 ms"
+  },
+  "viewerAFrames": 18,
+  "timedOut": true
+}

@@ -1,0 +1,166 @@
+{
+  "a": {
+    "label": "A",
+    "frames": 20,
+    "keys": 2,
+    "bytes": 810451,
+    "keyBytes": 716262,
+    "firstFrameAt": 24.9,
+    "firstKeyAt": 24.9,
+    "frameEvents": [
+      {
+        "t": 24.9,
+        "key": true,
+        "size": 358441
+      },
+      {
+        "t": 24.9,
+        "key": false,
+        "size": 28801
+      },
+      {
+        "t": 25,
+        "key": false,
+        "size": 10046
+      },
+      {
+        "t": 25.1,
+        "key": false,
+        "size": 3753
+      },
+      {
+        "t": 25.1,
+        "key": false,
+        "size": 1368
+      },
+      {
+        "t": 25.2,
+        "key": false,
+        "size": 638
+      },
+      {
+        "t": 25.3,
+        "key": false,
+        "size": 460
+      },
+      {
+        "t": 25.4,
+        "key": false,
+        "size": 369
+      },
+      {
+        "t": 25.4,
+        "key": false,
+        "size": 557
+      },
+      {
+        "t": 25.4,
+        "key": false,
+        "size": 386
+      },
+      {
+        "t": 25.5,
+        "key": false,
+        "size": 627
+      },
+      {
+        "t": 25.5,
+        "key": false,
+        "size": 900
+      },
+      {
+        "t": 25.5,
+        "key": false,
+        "size": 414
+      },
+      {
+        "t": 25.5,
+        "key": false,
+        "size": 870
+      },
+      {
+        "t": 25.5,
+        "key": false,
+        "size": 945
+      },
+      {
+        "t": 36.7,
+        "key": false,
+        "size": 692
+      },
+      {
+        "t": 1232.4,
+        "key": true,
+        "size": 357821
+      },
+      {
+        "t": 6263.4,
+        "key": false,
+        "size": 28769
+      },
+      {
+        "t": 10949.2,
+        "key": false,
+        "size": 10581
+      },
+      {
+        "t": 10968.1,
+        "key": false,
+        "size": 4013
+      }
+    ],
+    "closed": true,
+    "keepalive": {
+      "_idleTimeout": -1,
+      "_idlePrev": null,
+      "_idleNext": null,
+      "_idleStart": 13043,
+      "_onTimeout": null,
+      "_repeat": 1000,
+      "_destroyed": true
+    },
+    "frameEventCount": 20
+  },
+  "b": {
+    "label": "B",
+    "frames": 4,
+    "keys": 1,
+    "bytes": 401184,
+    "keyBytes": 357821,
+    "firstFrameAt": 14.3,
+    "firstKeyAt": 14.3,
+    "frameEvents": [
+      {
+        "t": 14.3,
+        "key": true,
+        "size": 357821
+      },
+      {
+        "t": 5045.1,
+        "key": false,
+        "size": 28769
+      },
+      {
+        "t": 9730.9,
+        "key": false,
+        "size": 10581
+      },
+      {
+        "t": 9749.8,
+        "key": false,
+        "size": 4013
+      }
+    ],
+    "closed": true,
+    "keepalive": {
+      "_idleTimeout": -1,
+      "_idlePrev": null,
+      "_idleNext": null,
+      "_idleStart": 12267,
+      "_onTimeout": null,
+      "_repeat": 1000,
+      "_destroyed": true
+    },
+    "frameEventCount": 4
+  }
+}

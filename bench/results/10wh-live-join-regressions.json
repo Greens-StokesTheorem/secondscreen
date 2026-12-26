@@ -1,0 +1,237 @@
+{
+  "benchmark": "10wh-live-join-anchor regression checks",
+  "binary": ".build/release/SecondScreen",
+  "checkedAt": "2026-12-26T22:29:10.722Z",
+  "testConfig": {
+    "exitCode": 0,
+    "result": "config tests: 249 passed, 0 failed",
+    "output": "config tests: 249 passed, 0 failed"
+  },
+  "codeEntry": {
+    "ok": true,
+    "pageErrors": [],
+    "steps": [
+      {
+        "step": "bare-url-prompts-for-code",
+        "ok": true
+      },
+      {
+        "step": "wrong-code-shows-code-prompt",
+        "ok": true
+      },
+      {
+        "step": "correct-code-joins-and-starts",
+        "ok": true
+      },
+      {
+        "step": "saved-code-auto-prewarms",
+        "ok": true
+      },
+      {
+        "step": "token-link-prewarm-and-tap",
+        "ok": true
+      },
+      {
+        "step": "stale-token-falls-back-to-code-entry",
+        "ok": true
+      },
+      {
+        "step": "stale-saved-code-cleared",
+        "ok": true
+      },
+      {
+        "step": "alphanumeric-code-entry",
+        "ok": true
+      },
+      {
+        "step": "autostart-does-not-bypass-code",
+        "ok": true
+      },
+      {
+        "step": "no-token-skips-code-prompt",
+        "ok": true
+      }
+    ]
+  },
+  "geometryReport": {
+    "ok": true,
+    "pageErrors": [],
+    "steps": [
+      {
+        "step": "join-reports-screen-geometry",
+        "ok": true
+      },
+      {
+        "step": "unchanged-resize-is-ignored",
+        "ok": true
+      },
+      {
+        "step": "rotation-sends-one-debounced-geometry",
+        "ok": true
+      },
+      {
+        "step": "reconnect-reports-current-geometry",
+        "ok": true
+      },
+      {
+        "step": "dpr-change-reports-geometry",
+        "ok": true
+      },
+      {
+        "step": "url-overrides-pin-geometry",
+        "ok": true
+      },
+      {
+        "step": "arbitrary-panel-rotates-geometry",
+        "ok": true
+      },
+      {
+        "step": "partial-override-is-ignored",
+        "ok": true
+      },
+      {
+        "step": "raw-portrait-screen-in-landscape-viewport",
+        "ok": true
+      },
+      {
+        "step": "mismatched-screen-follows-viewport-rotation",
+        "ok": true
+      },
+      {
+        "step": "raw-landscape-screen-in-portrait-viewport",
+        "ok": true
+      }
+    ]
+  },
+  "codecFallback": {
+    "ok": true,
+    "pageErrors": [],
+    "steps": [
+      {
+        "step": "auto-hevc-fallback-requested-and-restored",
+        "ok": true,
+        "fallbackMessage": {
+          "type": "fallback",
+          "codec": "h264"
+        }
+      },
+      {
+        "step": "non-auto-host-shows-error-without-fallback",
+        "ok": true,
+        "fallbackMessage": null
+      }
+    ]
+  },
+  "singleViewerWs": {
+    "host": "127.0.0.1",
+    "wsPort": 8788,
+    "iterations": 5,
+    "openMs": {
+      "mean": 15.99,
+      "median": 4.6,
+      "min": 2.38,
+      "max": 56.96
+    },
+    "helloMs": {
+      "mean": 4.65,
+      "median": 2.35,
+      "min": 0.41,
+      "max": 12.13
+    },
+    "initMs": {
+      "mean": 5.23,
+      "median": 3.75,
+      "min": 0.52,
+      "max": 12.34
+    },
+    "firstFrameMs": {
+      "mean": 5.82,
+      "median": 4.45,
+      "min": 1.07,
+      "max": 12.99
+    },
+    "firstKeyMs": {
+      "mean": 5.82,
+      "median": 4.45,
+      "min": 1.07,
+      "max": 12.99
+    },
+    "firstPayloadMs": {
+      "mean": 5.23,
+      "median": 3.75,
+      "min": 0.52,
+      "max": 12.34
+    }
+  },
+  "singleViewerBrowserClick": {
+    "url": "http://127.0.0.1:8787/?k=123456&gw=1194&gh=834&gdpr=2",
+    "iterations": 2,
+    "clickToOverlayHiddenMs": {
+      "mean": 0.6,
+      "median": 0.6,
+      "min": 0.5,
+      "max": 0.6
+    },
+    "clickToPlayingEventMs": {
+      "mean": 2.6,
+      "median": 2.6,
+      "min": 2.6,
+      "max": 2.6
+    },
+    "clickToFirstPresentedMs": {
+      "mean": 27.3,
+      "median": 27.3,
+      "min": 27.3,
+      "max": 27.3
+    },
+    "preloadedBeforeClickRuns": 0,
+    "navLoadEventMs": {
+      "mean": 249.8
+    }
+  },
+  "singleViewerCpuStatic": {
+    "hostCpu": {
+      "mean": 0.05,
+      "median": 0,
+      "min": 0,
+      "max": 0.3
+    },
+    "hostRssMB": {
+      "mean": 38.7,
+      "median": 38.7,
+      "min": 38.7,
+      "max": 38.7
+    },
+    "seconds": 5
+  },
+  "launch": {
+    "externalFirstFrameMs": {
+      "n": 3,
+      "mean": 770.6,
+      "median": 732,
+      "min": 718.4,
+      "max": 861.3
+    },
+    "healthReadyMs": {
+      "n": 3,
+      "mean": 53.2,
+      "median": 34.8,
+      "min": 30.8,
+      "max": 94
+    },
+    "wsPortReadyMs": {
+      "n": 3,
+      "mean": 53.4,
+      "median": 35.1,
+      "min": 31,
+      "max": 94.2
+    },
+    "pageFetchMs": {
+      "n": 3,
+      "mean": 4.3,
+      "median": 3.9,
+      "min": 0.9,
+      "max": 8.1
+    }
+  }
+}

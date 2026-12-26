@@ -478,3 +478,59 @@ pkill -f 'name GeomTest'
 `bench/SecondScreen-baseline` is the pre-optimization binary used for the baseline
 column; the baseline JSON and the real-iPad session log/CPU sample from the old build
 are in `bench/results/live-baseline-*` and `baseline-*.json`.
+
+## Live-stream join anchor burst (`10wh-live-join-anchor`)
+
+Measured 2026-12-26 on the same MacBook Air M2 (macOS 15.1.1, 8 cores, 16 GB RAM).
+Before = main baseline binary `/Users/autumn/secondscreen/.build/release/SecondScreen`
+(unfixed); after = worktree `.build/release/SecondScreen`. Each scenario starts a
+fresh headless host on ports 19787/19788 with a unique log/profile/virtual display and
+cleans up in `finally`. Raw JSON:
+`bench/results/10wh-live-join-before.json` /
+`bench/results/10wh-live-join-after.json`; earlier baseline captures are preserved as
+`10wh-live-join-baseline-{browser-static,browser-motion,raw}.json`; regression checks are
+in `10wh-live-join-regressions.json`.
+
+| Condition (second viewer joins an already-active stream unless noted) | Before | After |
+|---|---|---|
+| Static screen, raw viewer A active → Edge B join (9 s timeout) | **Timed out**: 0 frames presented, readyState 1, buffered `[0, 0.05] s`, stats `idle · 0.0 Mb/s · 17 ms` | **101.0 ms** to first `requestVideoFrameCallback`, 4 presented frames, readyState 1, buffered `[0, 0.2667] s`, 0 errors |
+| Static, raw A active → raw B join (frames in 1.5 s) | 1 frame: key at 14.31 ms (14.31 ms last) | **16 frames** (1 key + 15 P) by 3.03 ms (key 2.68 ms) |
+| Forced-key burst path: raw A + cursor motion invalidates live burst, static, raw B joins | 1 frame: key at 15.25 ms | **15 frames** (1 key + 14 P): key 16.15 ms, last P 164.18 ms |
+| Forced-key burst path + Chromium MSE: Edge B joins after motion+static (9 s timeout) | **Timed out**: 0 frames, buffered `[0, 0.0333] s` | **138.0 ms** to first presented frame, buffered `[0, 0.25] s` (accepts live-timeline burst) |
+| Motion: raw A active + cursor moving, Edge B joins | 302.2 ms | **154.2 ms** (no regression) |
+| Motion regression: Edge A already playing, Edge B joins + motion | A +75 frames / +1.3167 s media; B 303.0 ms; 0 errors | A +82 frames / +1.55 s media; B **132.8 ms**; 0 page errors/bad logs |
+| Dropped connection overlap: raw A stops all traffic without closing; Edge B joins ~6.3 s after silence while A still active (9 s timeout) | B **timed out** (0 frames, buffered `[0, 0.0333] s`); old A dropped at 9082.9 ms; reconnect at 6295.1 ms after silence | B **104.9 ms**, buffered `[0, 0.2833] s`; reconnect at 6313.7 ms while A still open; old A dropped at 9045.6 ms; after removal B played 52 more frames / +1.1167 s media in a 1.2 s motion pulse, 0 errors |
+| Many viewers: 20 active raw clients + Edge B joining static screen | Edge B **timed out** (0 frames, buffered `[0, 0.0333] s`); raw clients not all primed (`rawAllOk:false`, repeated keyframes); host CPU mean 0.79%, RSS mean 56.8 MB | Edge B **96.2 ms**, buffered `[0, 0.2667] s`; all 20 raw clients ok (16 primed frames, 1 key each); host CPU mean 0.68%, RSS mean 32.9 MB (max 33.0 MB) |
+| Slow network: 1 Mbps / 150 ms RTT CDP throttle, Edge B joins static | **Timed out** after 12 s (buffered `[0, 0.0667] s`, stats `idle · 0.0 Mb/s · 33 ms`; page load→join 608.6 ms) | **5378.9 ms** to first presented frame, buffered `[0, 0.2833] s`, stats `6 fps · 0.8 Mb/s · 133 ms` (page load→join 609.4 ms). Tradeoff: must download the ~0.25 s burst (~450 KB) before playback; at 1 Mbps that is ~4–5 s |
+| Old device: CDP CPU throttling 6×, Edge B joins static | **Timed out** (0 frames, buffered `[0, 0.05] s`) | **91.2 ms**, buffered `[0, 0.2667] s`, 0 errors |
+| First viewer / tap regression: raw warm burst + sole Edge passive preload → tap | raw init 2.96/key 3.21/all 15 frames 3.49 ms; tap→presented 31.9 ms, preload buffered `[0, 0.25] s` | raw init 2.12/key 2.52/all 15 frames 2.74 ms; tap→presented 4.9 ms, preload buffered `[0, 0.25] s`; 0 errors |
+
+Notes: raw A/B frame times are relative to the client's `join` send (WebSocket
+handshake + loopback RTT ~1–3 ms after TCP connect). Headless Edge MSE reports
+`readyState 1` on some static snapshots even after `requestVideoFrameCallback` fires
+(a Chromium headless quirk also present in the baseline captures); presented-frame
+callbacks and buffered ranges are the playback evidence. The throttle run shows the
+expected cost of priming on a very slow link: instead of never presenting after a
+single keyframe, the new viewer downloads a ~0.25 s burst and then plays.
+
+Regression checks (`bench/results/10wh-live-join-regressions.json`): `scripts/test-config.sh`
+249 passed / 0 failed; `code-entry-test.mjs` 10/10 checks ok; `geometry-report-test.mjs`
+11/11 ok; `codec-fallback-test.mjs` 2/2 ok; single-viewer `ws-bench.mjs` median
+firstKey 4.45 ms; `browser-click-bench.mjs` median tap→presented 27.3 ms; CPU static
+mean 0.05% / RSS 38.7 MB; `launch-bench.mjs` median health/WS ready 34.8/35.1 ms,
+first frame 732 ms under current host load.
+
+### Reproduce
+
+```bash
+cd /Users/autumn/.local/share/opencode/worktree/818e8e/10wh-live-join-anchor
+swift build -c release
+# AFTER (run with no other SecondScreen instance active; uses 19787/19788 and cleans up)
+node bench/live-join-bench.mjs --binary .build/release/SecondScreen --mode all \
+  --tag after --out bench/results/10wh-live-join-after.json
+# BEFORE (unfixed main binary)
+node bench/live-join-bench.mjs --binary /Users/autumn/secondscreen/.build/release/SecondScreen \
+  --mode all --tag before --out bench/results/10wh-live-join-before.json
+# Optional standalone raw WS second-viewer burst probe (host already running on wsPort):
+node bench/live-join-ws.mjs 19788 123456 --wait-ms 1500
+```

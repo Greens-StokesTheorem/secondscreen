@@ -32,6 +32,20 @@ final class StreamPipeline {
         case live
     }
 
+    private enum LiveKind {
+        /// A normal captured-frame encode.
+        case normal
+        /// An explicit forced keyframe requested by a viewer join/sync/drop recovery.
+        case forcedKey
+        /// A synthetic duplicate P-frame encoding the primed burst after a forced key.
+        case burst
+    }
+
+    private struct LiveTokenInfo {
+        let kind: LiveKind
+        let generation: Int
+    }
+
     private struct Output {
         let data: Data?
         let isKey: Bool
@@ -86,11 +100,22 @@ final class StreamPipeline {
     private var lastLiveEncode: CFAbsoluteTime = 0
     private var nextAllowedEncode: CFAbsoluteTime = 0
     private var workTimer: DispatchSourceTimer?
+    /// P-frames still to submit for an explicit forced-key burst (after the key
+    /// frame has been encoded successfully). Periodic VideoToolbox keyframes never
+    /// set this; only requestKeyframe()/drop recovery arms it.
+    private var burstPending = 0
+    /// Set after a dropped live output: subsequent P-frames reference a picture
+    /// clients did not receive, so they are discarded until a fresh key succeeds.
+    private var discardLiveUntilKey = false
+    /// Bumped on every idle -> live transition so stale outputs from an ended live
+    /// session can never arm recovery/burst state in a new session.
+    private var liveGeneration = 0
 
     // Token ordering.
     private var nextEncodeToken = 0
     private var nextOutputToken = 0
     private var tokenModes: [Int: EncodeMode] = [:]
+    private var liveTokens: [Int: LiveTokenInfo] = [:]
     private var outputBuffer: [Int: Output] = [:]
 
     // Stats.
@@ -195,7 +220,10 @@ final class StreamPipeline {
             if count > 0 {
                 if previous == 0 {
                     // idle -> live
+                    self.liveGeneration += 1
                     self.forceKeyRequested = false
+                    self.burstPending = 0
+                    self.discardLiveUntilKey = false
                     self.pendingDirty = true
                     self.dueNow = true
                     self.nextAllowedEncode = 0
@@ -212,6 +240,8 @@ final class StreamPipeline {
                 self.pendingDirty = false
                 self.dueNow = false
                 self.forceKeyRequested = false
+                self.burstPending = 0
+                self.discardLiveUntilKey = false
                 self.warmCacheValid = false
                 if previous > 0 {
                     Log.shared.info("live mode off; re-anchoring warm cache")
@@ -246,7 +276,10 @@ final class StreamPipeline {
             encodeQueue.async { enc?.invalidate() }
             lastPixelBuffer = nil
             tokenModes.removeAll()
+            liveTokens.removeAll()
             outputBuffer.removeAll()
+            burstPending = 0
+            discardLiveUntilKey = false
         }
     }
 
@@ -282,19 +315,40 @@ final class StreamPipeline {
             return
         }
 
-        if pendingDirty && (dueNow || now >= nextAllowedEncode) {
-            let key = forceKeyRequested
+        // Explicit keyframe request (new viewer, sync, drop recovery): encode the
+        // key first, cancel any pending P burst, and let the successful key output
+        // arm a fresh primed burst (never send burst P-frames before that key).
+        if forceKeyRequested {
             forceKeyRequested = false
             pendingDirty = false
             dueNow = false
-            encodeLive(pixelBuffer, forceKey: key, now: now)
+            burstPending = 0
+            encodeLive(pixelBuffer, forceKey: true, now: now, kind: .forcedKey)
+            evaluate()
+            return
+        }
+
+        // Primed burst P-frames after a successful forced key: encode as fast as the
+        // in-flight limit allows using the newest captured frame, ignoring normal
+        // capture pacing so a new viewer gets ~0.25 s of buffer immediately.
+        if burstPending > 0 {
+            burstPending -= 1
+            encodeLive(pixelBuffer, forceKey: false, now: now, kind: .burst)
+            evaluate()
+            return
+        }
+
+        if pendingDirty && (dueNow || now >= nextAllowedEncode) {
+            pendingDirty = false
+            dueNow = false
+            encodeLive(pixelBuffer, forceKey: false, now: now, kind: .normal)
             evaluate()
             return
         }
 
         let heartbeatDue = lastLiveEncode + heartbeatInterval
         if !pendingDirty && now >= heartbeatDue {
-            encodeLive(pixelBuffer, forceKey: false, now: now)
+            encodeLive(pixelBuffer, forceKey: false, now: now, kind: .normal)
             evaluate()
             return
         }
@@ -322,9 +376,11 @@ final class StreamPipeline {
         }
     }
 
-    private func encodeLive(_ pixelBuffer: CVPixelBuffer, forceKey: Bool, now: CFAbsoluteTime) {
+    private func encodeLive(_ pixelBuffer: CVPixelBuffer, forceKey: Bool, now: CFAbsoluteTime,
+                            kind: LiveKind = .normal) {
         guard let encoder else { return }
         let token = allocateToken(mode: .live)
+        liveTokens[token] = LiveTokenInfo(kind: kind, generation: liveGeneration)
         liveInFlight += 1
         lastLiveEncode = now
         nextAllowedEncode = now + minInterval
@@ -333,7 +389,9 @@ final class StreamPipeline {
             statFirstEncodeTime = now
         }
         statSubmitted += 1
-        if config.verbose { Log.shared.info("pipeline: live encode token=\(token) key=\(forceKey) dirty=\(pendingDirty)") }
+        if config.verbose {
+            Log.shared.info("pipeline: live encode token=\(token) key=\(forceKey) kind=\(kind) dirty=\(pendingDirty) burstPending=\(burstPending)")
+        }
         encodeQueue.async {
             encoder.encode(pixelBuffer, forceKey: forceKey, token: token)
         }
@@ -425,24 +483,69 @@ final class StreamPipeline {
 
         case .live:
             liveInFlight = max(0, liveInFlight - 1)
-            guard !output.dropped, let data = output.data else {
-                if output.forcedKey {
-                    // The entry point a new/behind client needs was dropped; retry soon.
-                    forceKeyRequested = true
-                    pendingDirty = true
-                    dueNow = true
-                    queue.asyncAfter(deadline: .now() + 0.03) { [weak self] in self?.evaluate() }
-                    return
+            let info = liveTokens.removeValue(forKey: token)
+            let kind = info?.kind ?? .normal
+            let currentSession = clientCount > 0 && anchorReady && !warmInFlight &&
+                (info == nil || info?.generation == liveGeneration)
+            guard currentSession else {
+                if config.verbose {
+                    Log.shared.info("pipeline: discarded stale live output token=\(token) kind=\(kind) clients=\(clientCount) anchor=\(anchorReady) warm=\(warmInFlight)")
                 }
                 evaluate()
                 return
             }
-            if clientCount > 0 && anchorReady && !warmInFlight {
-                emitLiveFrame(data: data, isKey: output.isKey)
-            } else if config.verbose {
-                Log.shared.info("pipeline: discarded stale live output token=\(token) clients=\(clientCount) anchor=\(anchorReady) warm=\(warmInFlight)")
+            if config.verbose {
+                Log.shared.info("pipeline: live output token=\(token) kind=\(kind) dropped=\(output.dropped) key=\(output.isKey)")
             }
+            guard !output.dropped, let data = output.data else {
+                // A dropped live output breaks reference coherence for everything after
+                // it. Never submit burst P-frames before a successful key: discard
+                // until a fresh forced keyframe succeeds, then build a new burst.
+                burstPending = 0
+                discardLiveUntilKey = true
+                retryLiveKey(after: 0.03)
+                return
+            }
+            if discardLiveUntilKey {
+                guard kind == .forcedKey, output.isKey else {
+                    if config.verbose {
+                        Log.shared.info("pipeline: discarding live token=\(token) until recovery key")
+                    }
+                    evaluate()
+                    return
+                }
+                discardLiveUntilKey = false
+            }
+            if kind == .forcedKey {
+                guard output.isKey else {
+                    // Forced encode did not produce a sync frame; retry it.
+                    burstPending = 0
+                    discardLiveUntilKey = true
+                    retryLiveKey(after: 0.03)
+                    return
+                }
+                emitLiveFrame(data: data, isKey: true)
+                // The key is a valid sync point for new viewers; follow it with
+                // P-frames up to the warm-anchor target (~0.25 s) for all clients.
+                burstPending = max(0, warmTargetFrames - 1)
+                evaluate()
+                return
+            }
+            emitLiveFrame(data: data, isKey: output.isKey)
             evaluate()
+        }
+    }
+
+    /// Retries an explicit forced keyframe after a short delay (same 30 ms retry
+    /// semantics as the previous forced-key drop path).
+    private func retryLiveKey(after delay: TimeInterval) {
+        guard !stopped, clientCount > 0 else { return }
+        forceKeyRequested = true
+        pendingDirty = true
+        dueNow = true
+        queue.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self, !self.stopped, self.clientCount > 0 else { return }
+            self.evaluate()
         }
     }
 
