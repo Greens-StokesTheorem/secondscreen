@@ -34,6 +34,8 @@ final class StreamHub {
         var started = false
         /// Waiting for the next keyframe before P-frames can be delivered.
         var needsKey = true
+        /// Idle warm-anchor version this client has already received (-1 if none/live).
+        var anchorVersion = -1
         var inFlight = 0
         var lastHeard = Date()
         var framesSent = 0
@@ -52,6 +54,16 @@ final class StreamHub {
     }
 
     private static let maxInFlight = 3
+
+    /// ~0.25 s of frames, matching StreamPipeline's warm-anchor target.
+    private var warmTargetFrames: Int {
+        max(4, Int(ceil(0.25 * Double(config.fps))))
+    }
+    /// Rolling live burst cap (~0.5 s of media). Once exceeded the cache is
+    /// invalidated until the next keyframe starts a fresh burst.
+    private var liveBurstCapFrames: Int {
+        max(8, Int(ceil(0.5 * Double(config.fps))))
+    }
 
     private let config: Config
     private let queue = DispatchQueue(label: "com.autumn.secondscreen.server", qos: .userInitiated)
@@ -72,6 +84,13 @@ final class StreamHub {
     private var cachedInit: Data?
     /// Primed anchor frames: keyframe + P-frame + cloned P-frames (~0.3 s buffer).
     private var cachedFrames: [Data]?
+    /// Version of the idle warm anchor cache (bumped on every handleCache).
+    private var anchorVersion = 0
+    /// Rolling keyframe-anchored burst derived from live frames: seeds from the
+    /// idle warm anchor, resets on every keyframe, and accumulates P-frames up to
+    /// liveBurstCapFrames. Lets a viewer joining an already-live stream start
+    /// instantly with a coherent ~0.25 s burst instead of waiting for heartbeats.
+    private var liveBurst: [Data]?
 
     private let countLock = NSLock()
     private var activeCount = 0
@@ -141,6 +160,7 @@ final class StreamHub {
             clients.removeAll()
             cachedInit = nil
             cachedFrames = nil
+            liveBurst = nil
             initPacket = nil
             updateActiveCount(0, forceNotify: true)
         }
@@ -286,6 +306,7 @@ final class StreamHub {
             // The next idle anchor will refresh the cache; never serve the old one.
             cachedInit = nil
             cachedFrames = nil
+            liveBurst = nil
         }
         Log.shared.info("client left \(client.address) — \(newCount) active")
         updateActiveCount(newCount)
@@ -364,12 +385,22 @@ final class StreamHub {
             }
 
             if passive {
-                // Prewarm only: deliver the current warm anchor (if any), never count
-                // as a viewer and never start live encoding.
-                if let cInit = cachedInit, let cFrames = cachedFrames {
-                    sendCachedStart(init: cInit, frames: cFrames, to: client)
+                // Prewarm only: never count as a viewer and never start live
+                // encoding. While live, deliver the rolling live burst (not the
+                // stale idle anchor); while idle, deliver the cached warm anchor.
+                if activeCount > 0 {
+                    if let initData = initPacket, let burst = validLiveBurst() {
+                        sendCachedStart(init: initData, frames: burst, to: client)
+                        Log.shared.info("client prewarming \(client.address) \(client.viewport) (live burst sent)")
+                    } else {
+                        Log.shared.info("client prewarming \(client.address) \(client.viewport) (waiting for live burst)")
+                    }
+                } else {
+                    if let cInit = cachedInit, let cFrames = cachedFrames {
+                        sendCachedStart(init: cInit, frames: cFrames, to: client, anchorVersion: anchorVersion)
+                    }
+                    Log.shared.info("client prewarming \(client.address) \(client.viewport)\(cachedInit != nil ? " (cache sent)" : "")")
                 }
-                Log.shared.info("client prewarming \(client.address) \(client.viewport)\(cachedInit != nil ? " (cache sent)" : "")")
                 return
             }
             Log.shared.info("client joining \(client.address) \(client.viewport)")
@@ -452,8 +483,8 @@ final class StreamHub {
         if activeBefore == 0 {
             // First viewer: the pipeline is idle and its cached anchor is valid.
             if let cInit = cachedInit, let cFrames = cachedFrames {
-                if !client.started {
-                    sendCachedStart(init: cInit, frames: cFrames, to: client)
+                if !client.started || client.anchorVersion != anchorVersion {
+                    sendCachedStart(init: cInit, frames: cFrames, to: client, anchorVersion: anchorVersion)
                 }
                 client.needsKey = false
             } else {
@@ -463,22 +494,27 @@ final class StreamHub {
                 client.needsKey = true
             }
         } else {
-            // Existing live stream: give this client the latest init and wait for a
-            // fresh keyframe (the old warm anchor is no longer the encoder's latest).
-            if let initPacket {
-                sendRaw(initPacket, to: client, count: false)
-                client.started = true
+            // Existing live stream: if the rolling live burst is valid, start this
+            // viewer from it immediately (no keyframe wait). Otherwise send the
+            // latest init and wait for a fresh primed forced-key burst.
+            if let initData = initPacket, let burst = validLiveBurst() {
+                sendCachedStart(init: initData, frames: burst, to: client)
             } else {
-                client.started = false
+                if let initPacket {
+                    sendRaw(initPacket, to: client, count: false)
+                    client.started = true
+                } else {
+                    client.started = false
+                }
+                client.needsKey = true
             }
-            client.needsKey = true
         }
 
         let newCount = activeBefore + 1
         updateActiveCount(newCount)
-        Log.shared.info("client active \(client.address) \(client.viewport) — \(newCount) active" +
-                        (client.started ? "" : " (waiting for anchor)"))
-        if activeBefore > 0 {
+        let waitText = !client.started ? " (waiting for anchor)" : (client.needsKey ? " (waiting for keyframe)" : "")
+        Log.shared.info("client active \(client.address) \(client.viewport) — \(newCount) active" + waitText)
+        if activeBefore > 0 && client.needsKey {
             requestKeyframe()
         }
     }
@@ -490,6 +526,9 @@ final class StreamHub {
         queue.async { [weak self] in
             guard let self else { return }
             self.initPacket = packet
+            // A new init resets the muxer timeline/config; any previously cached
+            // live burst is no longer coherent.
+            self.liveBurst = nil
             var resetAny = false
             for client in self.clients.values where client.authenticated && client.active && client.started && !client.removed {
                 self.sendRaw(packet, to: client, count: false)
@@ -506,12 +545,19 @@ final class StreamHub {
             guard let self else { return }
             self.cachedInit = initPacket
             self.cachedFrames = frames
+            self.initPacket = initPacket
+            self.anchorVersion += 1
+            // The first live frame continues this anchor's muxer timeline, so seed
+            // the rolling live burst from it.
+            self.liveBurst = frames
+            let version = self.anchorVersion
             var delivered = 0
             for client in self.clients.values where client.authenticated && !client.removed {
-                // Passive preloaders get the new anchor too, and an active viewer that
-                // joined while the anchor was still being built gets started here.
-                if !client.active || !client.started {
-                    self.sendCachedStart(init: initPacket, frames: frames, to: client)
+                // Passive preloaders get the new anchor too, and any active viewer
+                // still waiting for its anchor/key gets started here.
+                if !client.active || !client.started || client.needsKey {
+                    self.sendCachedStart(init: initPacket, frames: frames, to: client,
+                                         anchorVersion: version)
                     delivered += 1
                 }
             }
@@ -522,7 +568,8 @@ final class StreamHub {
     }
 
     /// Sends the cached init + primed frame burst in order and marks the client started.
-    private func sendCachedStart(init initPacket: Data, frames: [Data], to client: Client) {
+    private func sendCachedStart(init initPacket: Data, frames: [Data], to client: Client,
+                                 anchorVersion version: Int? = nil) {
         guard !client.removed else { return }
         sendRaw(initPacket, to: client, count: false)
         for frame in frames {
@@ -530,11 +577,38 @@ final class StreamHub {
         }
         client.started = true
         client.needsKey = false
+        client.anchorVersion = version ?? -1
+    }
+
+    /// Returns the rolling live burst if it is long enough (~0.25 s) and starts
+    /// with a keyframe.
+    private func validLiveBurst() -> [Data]? {
+        guard activeCount > 0, let burst = liveBurst, burst.count >= warmTargetFrames,
+              let first = burst.first, first.count >= 2,
+              first[0] == 0x03, first[1] == 1 else { return nil }
+        return burst
     }
 
     func handleFrame(_ packet: Data, isKey: Bool) {
         queue.async { [weak self] in
-            guard let self, !self.clients.isEmpty else { return }
+            guard let self else { return }
+            if self.activeCount > 0 {
+                if isKey {
+                    // Every keyframe (forced or periodic) is a new random-access
+                    // point: restart the rolling burst here.
+                    self.liveBurst = [packet]
+                } else if var burst = self.liveBurst {
+                    if burst.count >= self.liveBurstCapFrames {
+                        // Too long to serve as a ~0.25 s start burst. Wait for the
+                        // next keyframe rather than serving a stale/partial tail.
+                        self.liveBurst = nil
+                    } else {
+                        burst.append(packet)
+                        self.liveBurst = burst
+                    }
+                }
+            }
+            guard !self.clients.isEmpty else { return }
             for client in self.clients.values where client.authenticated && client.active && client.started && !client.removed {
                 if client.needsKey && !isKey { continue }
                 if client.inFlight >= Self.maxInFlight {

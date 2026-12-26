@@ -482,14 +482,22 @@ separate serial encode queue and outputs are re-ordered by token.
   anchor is built (~180 ms) so reconnect joins are instant. The 15-frame burst satisfies
   browser MSE startup-buffer requirements (~0.2 s in Chromium) so a tap presents
   immediately.
+- **Live-join primed burst:** while live, `StreamHub` keeps a rolling keyframe-anchored
+  burst (seeded from the idle anchor, reset on every keyframe, capped at ~0.5 s) so a
+  second viewer joining a static screen starts instantly. When no valid burst exists,
+  an explicit `requestKeyframe()` encodes the forced key and then ~14 P-frames from
+  the newest captured frame (to the warm-anchor target) for all active clients;
+  periodic VideoToolbox keyframes do not trigger synthetic frames. Dropped outputs
+  discard following P-frames until a fresh forced key succeeds.
 - **Sparse idle streaming:** with viewers connected, frames are encoded when new
   captured frames arrive (ScreenCaptureKit emits on content change), paced to at most
   `--fps`. If nothing changes, only a tiny P-frame heartbeat goes out every 5 s. No
   timer/encoding runs with zero viewers. Motion resumes full-rate encoding immediately.
 - **Token ordering:** every encode carries a token + mode (warm/live); outputs are
   processed strictly in submission order, stale live outputs from ended sessions are
-  discarded, and a warm anchor resets the muxer timeline to 0. Forced-key drop retries
-  have exponential backoff.
+  discarded, and a warm anchor resets the muxer timeline to 0. Dropped live outputs
+  discard following P-frames until a fresh forced key retry succeeds (warm anchor
+  retries back off exponentially).
 - **Stats:** `[pipeline]` and `[server]` lines log encode/capture/drop/bitrate and
   active/passive counts every 10 s while viewers are present.
 
@@ -512,9 +520,12 @@ separate serial encode queue and outputs are re-ordered by token.
   later with `{"type":"activate"}`.
 - **Active viewers:** the first active viewer receives the cached anchor burst (`init` +
   key + P frames) immediately; if a client joins while the anchor is being built it is
-  started the moment `handleCache` fires. A viewer joining an already-live stream gets
-  the latest `init` + a fresh forced keyframe (existing clients also receive the
-  keyframe). Multiple viewers are supported; only active viewers count.
+  started the moment `handleCache` fires. A viewer joining an already-live stream gets a
+  coherent rolling live burst (latest keyframe + P-frames up to ~0.25 s) immediately
+  when one is valid; otherwise it gets the latest `init` + a fresh forced keyframe
+  followed by ~0.25 s of primed P-frames emitted to all active clients (existing
+  clients stay reference-synchronized). Multiple viewers are supported; only active
+  viewers count.
 - **Auto-fit geometry:** `geometry` in `join` (and later `{"type":"geometry","geometry":
   {"width":…,"height":…,"dpr":…}}` messages) is passed to `GeometryCoordinator` when no
   active viewer exists or from the sole active viewer; on a mismatch the hub holds that
@@ -524,8 +535,10 @@ separate serial encode queue and outputs are re-ordered by token.
   the page's 6 s stream watchdog satisfied during static stretches; clients silent for
   8 s are dropped. Live frames use up to 3 in-flight sends per client; skipped frames
   force a fresh keyframe request.
-- **Cache invalidation:** when the last active viewer disconnects, the cached anchor is
-  cleared and the pipeline builds a fresh one.
+- **Cache invalidation:** when the last active viewer disconnects, the cached anchor
+  and rolling live burst are cleared and the pipeline builds a fresh anchor. The live
+  burst is also reset on every keyframe, invalidated on a new `init` or when it grows
+  past ~0.5 s of media, and the pipeline builds a primed forced-key burst on demand.
 
 Binary server→browser messages:
 
@@ -792,10 +805,12 @@ scripts/test-client.mjs, validate.swift, browser-smoke.mjs
   `--fps`).
 - **Warm anchor re-building** after the last viewer leaves takes ~180 ms and ~410 KB
   of cache; a client joining during that window waits for the anchor (or, if another
-  viewer is already active, gets a fresh forced keyframe on the live timeline).
-- **Second simultaneous viewer** joining an already-active stream starts from a fresh
-  keyframe rather than the idle primed anchor; a browser's MSE startup buffering can
-  add ~0.2 s in that multi-viewer case while active frames fill the buffer.
+  viewer is already active, gets the rolling live burst / primed forced-key burst on
+  the live timeline).
+- **Second simultaneous viewer** joining an already-active stream starts from the
+  rolling ~0.25 s live burst (or a fresh primed forced-key burst when the cache is not
+  valid), so it presents immediately even on a static screen; a very slow link must
+  download the ~0.25 s burst (~450 KB at default quality) before playback begins.
 - **H.264 encoder:** standard real-time mode was chosen over low-latency mode to avoid
   keyframe drops; at 41 fps active cursor tests it averaged ~1.2 Mb/s at 2388×1668.
   Auto-fit caps the backing store at the H.264 level-5.1 macroblock budget for the
