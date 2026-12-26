@@ -329,6 +329,59 @@ struct ConfigTests {
         expect(Config.parse(["--bogus"]).showHelp, "unknown option shows help")
         expect(Config.parse(["--width", "abc"]).pointWidth == 1194, "non-numeric width keeps default")
 
+        // MARK: Passive auto-fit one-shot budget (restart propagation + coordinator)
+
+        expect(!defaults.passiveAutoFitUsed, "default launch has passive auto-fit available")
+        let passiveUsed = Config.parse(["--width", "1308", "--height", "792", "--scale", "2",
+                                        "--fps", "60", "--bitrate", "16000000",
+                                        "--http-port", "8787", "--ws-port", "8788",
+                                        "--name", "SecondScreen", "--access-code", "123456",
+                                        "--no-arrange", "--no-cursor", "--auto-size",
+                                        "--low-impact", "--no-auto-low-impact",
+                                        "--codec", "h264", "--passive-auto-fit-used"])
+        expect(passiveUsed.passiveAutoFitUsed && passiveUsed.autoSize &&
+               passiveUsed.pointWidth == 1308 && passiveUsed.pointHeight == 792 &&
+               passiveUsed.lowImpact && passiveUsed.httpPort == 8787 && passiveUsed.wsPort == 8788,
+               "restart args preserve --passive-auto-fit-used and other options")
+        expect(!restartAuto.passiveAutoFitUsed && !restartFixed.passiveAutoFitUsed,
+               "restart args without the flag keep passive auto-fit available")
+
+        let passiveStart = Config.parse(["--width", "1194", "--height", "834", "--scale", "2", "--auto-size"])
+        let coordFresh = GeometryCoordinator(current: passiveStart.geometry, fps: 60, autoSize: true,
+                                             streamScale: 1.0, passiveAutoFitUsed: false)
+        expect(!coordFresh.hasUsedPassiveAutoFit, "coordinator starts with passive budget unused")
+        expect(!coordFresh.check(width: 1194, height: 834, dpr: 2, passive: true),
+               "matching passive panel needs no restart")
+        expect(!coordFresh.hasUsedPassiveAutoFit, "matching passive panel does not consume the budget")
+        expect(coordFresh.check(width: 1389, height: 842, dpr: 2, passive: true),
+               "first mismatched passive panel triggers auto-fit")
+        expect(coordFresh.hasUsedPassiveAutoFit, "passive budget marked used before re-exec")
+
+        let fittedPanel = Config.fromClient(screenWidth: 1389, screenHeight: 842, dpr: 2, fps: 60)!
+        expectGeometry(fittedPanel, 1308, 792, 2, "1389x842@2 passive panel fits to 1308x792@2")
+        let coordAfter = GeometryCoordinator(current: fittedPanel, fps: 60, autoSize: true,
+                                             streamScale: 1.0, passiveAutoFitUsed: true)
+        expect(!coordAfter.check(width: 1389, height: 842, dpr: 2, passive: true),
+               "reconnected first passive page matches the fitted geometry")
+        expect(!coordAfter.check(width: 1920, height: 1080, dpr: 1, passive: true),
+               "second differing passive panel cannot restart again")
+        expect(coordAfter.hasUsedPassiveAutoFit, "passive budget stays used after ignored request")
+        expect(coordAfter.check(width: 1920, height: 1080, dpr: 1, passive: false),
+               "active request still refits after passive budget was consumed")
+        expect(coordAfter.hasUsedPassiveAutoFit, "active refit preserves the used passive budget")
+
+        let coordActiveFresh = GeometryCoordinator(current: passiveStart.geometry, fps: 60, autoSize: true,
+                                                   streamScale: 1.0, passiveAutoFitUsed: false)
+        expect(coordActiveFresh.check(width: 1389, height: 842, dpr: 2, passive: false),
+               "active auto-fit works on a fresh launch")
+        expect(!coordActiveFresh.hasUsedPassiveAutoFit,
+               "active auto-fit does not spend the passive budget")
+        let coordFixed = GeometryCoordinator(current: passiveStart.geometry, fps: 60, autoSize: false,
+                                             streamScale: 1.0, passiveAutoFitUsed: false)
+        expect(!coordFixed.check(width: 1389, height: 842, dpr: 2, passive: true) &&
+               !coordFixed.hasUsedPassiveAutoFit,
+               "--no-auto-size never triggers passive auto-fit")
+
         // MARK: Stream resolution scale (decoupled from virtual-display backing)
 
         expect(Config.streamDimension(2448, streamScale: 0.5) == 1224 &&

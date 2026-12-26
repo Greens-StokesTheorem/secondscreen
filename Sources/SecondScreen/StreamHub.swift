@@ -82,8 +82,9 @@ final class StreamHub {
     /// Called (on the server queue) when the number of active viewers changes.
     var onClientCountChanged: ((Int) -> Void)?
     /// Called (on the server queue) with a sole viewer's reported panel geometry.
+    /// `passive` is true for a not-yet-active page (prewarm/background geometry).
     /// Return true if the host is reconfiguring (the connection will close soon).
-    var onGeometryCheck: ((_ width: Int, _ height: Int, _ dpr: Double) -> Bool)?
+    var onGeometryCheck: ((_ width: Int, _ height: Int, _ dpr: Double, _ passive: Bool) -> Bool)?
     /// Called (on the server queue) once when a page cannot decode the current
     /// HEVC stream and the host is in `--codec auto` mode.
     var onCodecFallback: (() -> Void)?
@@ -356,9 +357,10 @@ final class StreamHub {
             ], to: client)
 
             // Auto-fit: when no active viewer is using the current geometry, let this
-            // page's panel size drive a display reconfiguration.
+            // page's panel size drive a display reconfiguration. Passive pages only get
+            // one refit per launch lineage so two idle pages cannot restart-ping-pong.
             if activeCount == 0, let g = client.geometry,
-               onGeometryCheck?(g.width, g.height, g.dpr) == true {
+               onGeometryCheck?(g.width, g.height, g.dpr, passive) == true {
                 Log.shared.info("client \(client.address) reported panel \(g.width)x\(g.height)@\(g.dpr)x — re-fitting display")
                 return
             }
@@ -384,7 +386,7 @@ final class StreamHub {
             client.geometry = g
             let soleViewer = (client.active && activeCount == 1) || (!client.active && activeCount == 0)
             guard soleViewer else { return }
-            if onGeometryCheck?(g.width, g.height, g.dpr) == true {
+            if onGeometryCheck?(g.width, g.height, g.dpr, !client.active) == true {
                 Log.shared.info("client \(client.address) rotated/resized to \(g.width)x\(g.height)@\(g.dpr)x — re-fitting display")
             }
 
@@ -440,9 +442,10 @@ final class StreamHub {
     private func activate(_ client: Client) {
         guard !client.active else { return }
         // A passive page may have been rotated/resized before the tap; check once more
-        // before it becomes the sole active viewer.
+        // before it becomes the sole active viewer. This is an active request: it may
+        // refit even if the passive auto-fit budget was already spent.
         if activeCount == 0, let g = client.geometry,
-           onGeometryCheck?(g.width, g.height, g.dpr) == true {
+           onGeometryCheck?(g.width, g.height, g.dpr, false) == true {
             Log.shared.info("client \(client.address) activation with new geometry \(g.width)x\(g.height)@\(g.dpr)x — re-fitting display")
             return
         }

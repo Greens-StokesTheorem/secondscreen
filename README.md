@@ -313,7 +313,11 @@ turns that into a virtual display geometry:
   viewer rotates/resizes and reports a new geometry (debounced ~350 ms on
   `orientationchange` / `screen.orientation` / `resize`). If more than one viewer is
   active, the current geometry stays; viewers with a different aspect ratio are
-  letterboxed with `object-fit: contain`.
+  letterboxed with `object-fit: contain`. Passive (not yet tapped) pages get at most
+  **one** passive auto-fit per launch lineage: a second idle page reporting a
+  different panel does not restart the host (it prewarms the current geometry and
+  refits normally when the user taps it), so two idle pages can never ping-pong
+  process restarts.
 - **How it changes:** the host cleanly stops capture, the virtual display, and the
   encoder, then **re-execs the same binary** with the new geometry and all current
   options (access code, ports, bitrate, name, `--auto-size`/`--no-auto-size`, etc.).
