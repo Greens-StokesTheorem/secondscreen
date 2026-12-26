@@ -53,7 +53,9 @@ final class StreamHub {
 
     private static let maxInFlight = 3
 
-    private let config: Config
+    // `config.fps` is mutable (updated in place on a same-geometry rate change) so
+    // `hello` reports the current effective rate without restarting.
+    private var config: Config
     private let queue = DispatchQueue(label: "com.autumn.secondscreen.server", qos: .userInitiated)
     private let httpPort: UInt16
     private let wsPort: UInt16
@@ -102,6 +104,40 @@ final class StreamHub {
         countLock.lock()
         defer { countLock.unlock() }
         return activeCount
+    }
+
+    /// Updates the effective frame rate reported to joining browsers. Keeps all
+    /// active connections, their init segment and live timeline untouched; only the
+    /// old-rate warm anchor cache is dropped so new/passive joins cannot receive a
+    /// stale burst with the previous frame duration.
+    func updateFPS(_ fps: Int) {
+        let clamped = max(1, fps)
+        queue.async { [weak self] in
+            guard let self else { return }
+            guard self.config.fps != clamped else { return }
+            self.config.fps = clamped
+            self.invalidateCacheLocked(reason: "frame rate → \(clamped) fps")
+            let active = self.clients.values.filter { $0.active && !$0.removed }.count
+            Log.shared.info("stream server frame rate → \(clamped) fps (hello updated; \(active) active viewer(s) unchanged)")
+        }
+    }
+
+    /// Drops the cached warm anchor (init + primed burst) without touching active
+    /// viewers. Called by the pipeline whenever its cached anchor is invalidated.
+    func invalidateCache(reason: String = "pipeline cache invalidation") {
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.invalidateCacheLocked(reason: reason)
+        }
+    }
+
+    private func invalidateCacheLocked(reason: String) {
+        let hadCache = cachedInit != nil || cachedFrames != nil
+        cachedInit = nil
+        cachedFrames = nil
+        if hadCache {
+            Log.shared.info("cached warm anchor cleared (\(reason))")
+        }
     }
 
     // MARK: - Lifecycle

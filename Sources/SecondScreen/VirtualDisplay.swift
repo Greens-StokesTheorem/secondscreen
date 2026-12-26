@@ -86,6 +86,37 @@ final class VirtualDisplay {
         displayID = kCGNullDirectDisplay
     }
 
+    /// Changes the virtual display's refresh rate in place (same geometry, scale,
+    /// display ID, arrangement and mirroring). Verifies that the display mode now
+    /// reports the requested rate; returns false on rejection or mismatch so the
+    /// caller can fall back to a full restart.
+    func setRefreshRate(_ fps: Int) -> Bool {
+        guard let raw, displayID != kCGNullDirectDisplay else {
+            Log.shared.warn("virtual display refresh update failed: display is not active")
+            return false
+        }
+        let target = Double(max(1, fps))
+        guard raw.updateRefreshRate(target) else {
+            Log.shared.warn("virtual display rejected refresh rate \(fps)Hz (id=\(displayID))")
+            return false
+        }
+        guard let mode = CGDisplayCopyDisplayMode(displayID) else {
+            Log.shared.warn("virtual display refresh update: no mode for id=\(displayID) after apply")
+            return false
+        }
+        let actual = mode.refreshRate
+        let tolerance = max(0.5, target * 0.01)
+        guard abs(actual - target) <= tolerance else {
+            Log.shared.warn(String(format: "virtual display refresh mismatch: requested %dHz, mode reports %.2fHz (id=%u)",
+                                   fps, actual, displayID))
+            return false
+        }
+        Log.shared.info(String(format: "virtual display refresh updated: id=%u %dx%d pt -> %dx%d px @%dHz (mode %.2fHz)",
+                               displayID, config.pointWidth, config.pointHeight,
+                               config.pixelWidth, config.pixelHeight, fps, actual))
+        return true
+    }
+
     // MARK: - Registration / mode
 
     private func waitUntilActive(_ id: CGDirectDisplayID, timeout: TimeInterval) -> Bool {

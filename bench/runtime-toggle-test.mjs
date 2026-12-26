@@ -1,5 +1,6 @@
 // One controlled live session validating runtime low-impact toggle, automatic
-// Low Power / thermal condition handling, and a real HEVC -> H.264 fallback.
+// Low Power / thermal condition handling (in-process at same geometry), and a real
+// HEVC -> H.264 fallback (still re-execs to change codec).
 // Requires no other SecondScreen running; creates ONE test virtual display on
 // alternate ports/identity and cleans it up before exiting.
 // Usage: node bench/runtime-toggle-test.mjs [binary] [jsonOut]
@@ -8,7 +9,7 @@ import fs from 'node:fs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const binary = process.argv[2] || `${ROOT}.build/release/SecondScreen`;
-const jsonOut = process.argv[3] || `${ROOT}bench/results/v1.3.1-runtime-live.json`;
+const jsonOut = process.argv[3] || `${ROOT}bench/results/v1.3.2-runtime-live.json`;
 const LOG = '/tmp/runtime-live.log';
 const CONDITIONS = '/tmp/runtime-live-conditions';
 const PORT = 18787, WS_PORT = 18788, CODE = '123456';
@@ -19,12 +20,14 @@ const tailAfterLastStart = (text) => {
     const i = text.lastIndexOf('SecondScreen starting');
     return i >= 0 ? text.slice(i) : '';
 };
+const displayIds = (text) => [...text.matchAll(/virtual display created: id=(\d+)/g)].map((m) => m[1]);
 const sleepms = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-function waitFor(desc, pred, timeout = 10000) {
+function waitFor(desc, pred, timeout = 10000, from = 0) {
     const t0 = Date.now();
     while (Date.now() - t0 < timeout) {
         const text = readLog();
-        if (pred(text)) return { ms: Date.now() - t0, text };
+        const delta = text.slice(from);
+        if (pred(delta, text)) return { ms: Date.now() - t0, delta, text };
         sleepms(45);
     }
     throw new Error(`timeout waiting for ${desc}; lastLog=${tailAfterLastStart(readLog()).slice(-1200)}`);
@@ -34,6 +37,10 @@ async function health() {
     catch { return null; }
 }
 function assert(cond, msg) { if (!cond) throw new Error('assert failed: ' + msg); }
+const mark = () => readLog().length;
+const briefLines = (text) => text.split('\n')
+    .filter((l) => /low-impact|adaptive|frame rate|encoder|capture|virtual display|stream server|warm anchor/.test(l))
+    .slice(0, 12);
 
 const results = { binary, startedAt: new Date().toISOString(), steps: [] };
 let host = null;
@@ -71,79 +78,113 @@ try {
                tail.includes('capture running');
     }, 12000);
     results.health = await health();
-    const starts0 = count(initial.text, 'SecondScreen starting');
-    results.steps.push({ step: 'initial-hevc-60hz-0.5-stream', ms: initial.ms, starts: starts0,
-        tail: tailAfterLastStart(initial.text).split('\n').filter((l) => /HEVC encoder ready|virtual display created|capture started|Stream scaled|low-impact/.test(l)).slice(0, 8) });
+    let starts = count(initial.text, 'SecondScreen starting');
+    const displayId = displayIds(initial.text)[0];
+    assert(starts === 1 && displayId, 'initial single start + display id');
+    results.steps.push({ step: 'initial-hevc-60hz-0.5-stream', ms: initial.ms, starts, displayId,
+        tail: briefLines(tailAfterLastStart(initial.text)) });
 
     // 1) Runtime manual low-impact ON via SIGUSR1 (same handler as menu-bar toggle).
+    //    Same geometry 1194x834@2 -> applied in-process, no re-exec, same display ID.
+    var m = mark();
     process.kill(pid, 'SIGUSR1');
-    let w = waitFor('manual low-impact on -> 30Hz', (t) => {
-        if (count(t, 'SecondScreen starting') <= starts0) return false;
-        const tail = tailAfterLastStart(t);
-        return tail.includes('low-impact cap: 30 fps (requested 60) — low-impact mode') &&
-               tail.includes('HEVC encoder ready: 1194x834 @30Hz, target 4 Mb/s, hardware, real-time') &&
-               tail.includes('2388x1668 px @30Hz') && tail.includes('capture running') &&
-               tail.includes('1194x834 @30Hz');
-    });
-    let starts = count(w.text, 'SecondScreen starting');
-    results.steps.push({ step: 'runtime-low-impact-on', ms: w.ms, starts,
-        tail: tailAfterLastStart(w.text).split('\n').filter((l) => /starting|low-impact|encoder ready|virtual display created|capture started/.test(l)).slice(0, 8) });
+    let w = waitFor('manual low-impact on -> in-process 30Hz', (d) =>
+        d.includes('low-impact mode on — effective 30 fps') &&
+        d.includes('frame rate updated in-process: 60 → 30 fps') &&
+        d.includes('low-impact cap: 30 fps (requested 60) — low-impact mode') &&
+        d.includes(`virtual display refresh updated: id=${displayId}`) &&
+        d.includes('2388x1668 px @30Hz') &&
+        d.includes('HEVC encoder frame rate updated: 1194x834 @30Hz (was 60Hz)') &&
+        d.includes(`capture frame rate updated: display ${displayId} at 1194x834 @30Hz`) &&
+        d.includes('pipeline frame rate → 30 fps') &&
+        d.includes('stream server frame rate → 30 fps'), 6000, m);
+    await sleep(150);
+    let after = readLog();
+    assert(count(after, 'SecondScreen starting') === starts, 'manual low-impact ON must stay in-process');
+    assert(displayIds(after.slice(m)).length === 0, 'manual low-impact ON must not recreate display');
+    assert(!after.slice(m).includes('reconfiguring ('), 'manual low-impact ON must not log reconfiguring');
+    assert((await health()) === 'ok 1194x834@2', 'health unchanged after low-impact ON');
+    results.steps.push({ step: 'runtime-low-impact-on', ms: w.ms, starts, displayId,
+        tail: briefLines(w.delta) });
 
-    // 2) Runtime manual low-impact OFF -> back to 60 fps HEVC.
+    // 2) Runtime manual low-impact OFF -> back to 60 fps HEVC in-process.
+    m = mark();
     process.kill(pid, 'SIGUSR1');
-    w = waitFor('manual low-impact off -> 60Hz', (t) => {
-        if (count(t, 'SecondScreen starting') <= starts) return false;
-        const tail = tailAfterLastStart(t);
-        return !tail.includes('low-impact cap:') &&
-               tail.includes('HEVC encoder ready: 1194x834 @60Hz, target 4 Mb/s, hardware, real-time') &&
-               tail.includes('2388x1668 px @60Hz') && tail.includes('capture running') &&
-               tail.includes('1194x834 @60Hz');
-    });
-    starts = count(w.text, 'SecondScreen starting');
-    results.steps.push({ step: 'runtime-low-impact-off', ms: w.ms, starts,
-        tail: tailAfterLastStart(w.text).split('\n').filter((l) => /starting|low-impact|encoder ready|virtual display created|capture started/.test(l)).slice(0, 8) });
+    w = waitFor('manual low-impact off -> in-process 60Hz', (d) =>
+        d.includes('low-impact mode off — effective 60 fps') &&
+        d.includes('frame rate updated in-process: 30 → 60 fps') &&
+        d.includes('frame rate cap cleared — restoring 60 fps') &&
+        d.includes(`virtual display refresh updated: id=${displayId}`) &&
+        d.includes('2388x1668 px @60Hz') &&
+        d.includes('HEVC encoder frame rate updated: 1194x834 @60Hz (was 30Hz)') &&
+        d.includes(`capture frame rate updated: display ${displayId} at 1194x834 @60Hz`) &&
+        d.includes('pipeline frame rate → 60 fps') &&
+        d.includes('stream server frame rate → 60 fps'), 6000, m);
+    await sleep(150);
+    after = readLog();
+    assert(count(after, 'SecondScreen starting') === starts, 'manual low-impact OFF must stay in-process');
+    assert(displayIds(after.slice(m)).length === 0, 'manual low-impact OFF must not recreate display');
+    assert(!after.slice(m).includes('reconfiguring ('), 'manual low-impact OFF must not log reconfiguring');
+    assert((await health()) === 'ok 1194x834@2', 'health unchanged after low-impact OFF');
+    results.steps.push({ step: 'runtime-low-impact-off', ms: w.ms, starts, displayId,
+        tail: briefLines(w.delta) });
 
-    // 3) Automatic Low Power Mode -> 30 fps HEVC; then thermal pressure while already
-    //    capped at 30 only updates the reason without a display rebuild.
+    // 3) Automatic Low Power Mode -> 30 fps HEVC in-process; then thermal pressure
+    //    while already capped at 30 only updates the reason without a rate change.
     fs.writeFileSync(CONDITIONS, 'lowPower\n');
+    m = mark();
     process.kill(pid, 'SIGUSR2');
-    w = waitFor('Low Power auto cap -> 30Hz', (t) => {
-        if (count(t, 'SecondScreen starting') <= starts) return false;
-        const tail = tailAfterLastStart(t);
-        return tail.includes('low-impact cap: 30 fps (requested 60) — Low Power Mode') &&
-               tail.includes('HEVC encoder ready: 1194x834 @30Hz') && tail.includes('2388x1668 px @30Hz') &&
-               tail.includes('capture running');
-    });
-    starts = count(w.text, 'SecondScreen starting');
-    results.steps.push({ step: 'auto-low-power-on', ms: w.ms, starts,
-        tail: tailAfterLastStart(w.text).split('\n').filter((l) => /starting|low-impact|encoder ready|virtual display created|capture started/.test(l)).slice(0, 8) });
+    w = waitFor('Low Power auto cap -> in-process 30Hz', (d) =>
+        d.includes('adaptive frame rate → 30 fps (Low Power Mode)') &&
+        d.includes('frame rate updated in-process: 60 → 30 fps') &&
+        d.includes('low-impact cap: 30 fps (requested 60) — Low Power Mode') &&
+        d.includes(`virtual display refresh updated: id=${displayId}`) &&
+        d.includes('2388x1668 px @30Hz') &&
+        d.includes('HEVC encoder frame rate updated: 1194x834 @30Hz (was 60Hz)') &&
+        d.includes(`capture frame rate updated: display ${displayId} at 1194x834 @30Hz`), 6000, m);
+    await sleep(150);
+    after = readLog();
+    assert(count(after, 'SecondScreen starting') === starts, 'Low Power auto cap must stay in-process');
+    assert(displayIds(after.slice(m)).length === 0, 'Low Power auto cap must not recreate display');
+    results.steps.push({ step: 'auto-low-power-on', ms: w.ms, starts, displayId,
+        tail: briefLines(w.delta) });
 
     fs.writeFileSync(CONDITIONS, 'thermalHot\n');
+    m = mark();
     process.kill(pid, 'SIGUSR2');
-    w = waitFor('thermal reason update without restart', (t) =>
-        t.includes('adaptive conditions: 30 fps (thermal pressure)'));
+    w = waitFor('thermal reason update without rate change', (d) =>
+        d.includes('adaptive conditions: 30 fps (thermal pressure)'), 3000, m);
     await sleep(350);
-    const afterThermal = readLog();
-    assert(count(afterThermal, 'SecondScreen starting') === starts, 'thermal while already capped must not restart');
+    const thermalDelta = readLog().slice(m);
+    assert(count(readLog(), 'SecondScreen starting') === starts, 'thermal while already capped must not restart');
+    assert(!thermalDelta.includes('frame rate updated in-process'), 'thermal reason switch must not update rate');
     results.steps.push({ step: 'auto-thermal-while-capped-no-restart', ms: w.ms, starts,
-        logLine: w.text.split('\n').find((l) => l.includes('adaptive conditions: 30 fps (thermal pressure)')) });
+        logLine: w.delta.split('\n').find((l) => l.includes('adaptive conditions: 30 fps (thermal pressure)')) });
 
-    // 4) Back to nominal -> 60 fps HEVC again.
+    // 4) Back to nominal -> 60 fps HEVC again in-process.
     fs.writeFileSync(CONDITIONS, 'nominal\n');
+    m = mark();
     process.kill(pid, 'SIGUSR2');
-    w = waitFor('conditions nominal -> 60Hz', (t) => {
-        if (count(t, 'SecondScreen starting') <= starts) return false;
-        const tail = tailAfterLastStart(t);
-        return !tail.includes('low-impact cap:') && tail.includes('HEVC encoder ready: 1194x834 @60Hz') &&
-               tail.includes('2388x1668 px @60Hz') && tail.includes('capture running');
-    });
-    starts = count(w.text, 'SecondScreen starting');
-    results.steps.push({ step: 'auto-nominal-restored', ms: w.ms, starts,
-        tail: tailAfterLastStart(w.text).split('\n').filter((l) => /starting|low-impact|encoder ready|virtual display created|capture started/.test(l)).slice(0, 8) });
+    w = waitFor('conditions nominal -> in-process 60Hz', (d) =>
+        d.includes('adaptive frame rate → 60 fps') &&
+        d.includes('frame rate updated in-process: 30 → 60 fps') &&
+        d.includes('frame rate cap cleared — restoring 60 fps') &&
+        d.includes(`virtual display refresh updated: id=${displayId}`) &&
+        d.includes('2388x1668 px @60Hz') &&
+        d.includes('HEVC encoder frame rate updated: 1194x834 @60Hz (was 30Hz)') &&
+        d.includes(`capture frame rate updated: display ${displayId} at 1194x834 @60Hz`), 6000, m);
+    await sleep(150);
+    after = readLog();
+    assert(count(after, 'SecondScreen starting') === starts, 'nominal restore must stay in-process');
+    assert(displayIds(after.slice(m)).length === 0, 'nominal restore must not recreate display');
+    assert((await health()) === 'ok 1194x834@2', 'health unchanged after nominal restore');
+    results.steps.push({ step: 'auto-nominal-restored', ms: w.ms, starts, displayId,
+        tail: briefLines(w.delta) });
 
     // 5) Real HEVC -> H.264 fallback: headless Edge page with ?nohevc=1 rejects the
-    //    HEVC init, sends {"type":"fallback"}, host re-execs with H.264, page reconnects
-    //    and plays H.264.
+    //    HEVC init, sends {"type":"fallback"}, host re-execs with H.264 (codec change
+    //    still requires the full restart path), page reconnects and plays H.264.
+    m = mark();
     const smoke = spawnSync('node', [`${ROOT}scripts/browser-smoke.mjs`,
         `http://127.0.0.1:${PORT}/?k=${CODE}&autostart=1&gw=1194&gh=834&gdpr=2&nohevc=1`],
         { encoding: 'utf8', timeout: 26000 });
@@ -151,21 +192,21 @@ try {
     const infoLine = smokeOut.split('\n').find((l) => l.startsWith('INFO ')) || '';
     let info = null;
     try { info = JSON.parse(infoLine.slice(5)); } catch {}
-    const fb = waitFor('fallback re-exec to H.264', (t) => {
+    const fb = waitFor('fallback re-exec to H.264', (d, t) => {
         if (count(t, 'SecondScreen starting') <= starts) return false;
         const tail = tailAfterLastStart(t);
-        return t.includes('cannot decode HEVC; falling back to H.264') &&
-               t.includes('switching to H.264 after browser codec rejection') &&
+        return d.includes('cannot decode HEVC; falling back to H.264') &&
+               d.includes('switching to H.264 after browser codec rejection') &&
                tail.includes('H.264 encoder ready: 1194x834 @60Hz, target 4 Mb/s, hardware, real-time') &&
                tail.includes('capture running') && tail.includes('client active');
-    }, 12000);
+    }, 12000, m);
     // Wait until the reconnected H.264 client has reported real playback stats.
     let statsW = { ms: null };
     try {
-        statsW = waitFor('H.264 playback stats after fallback', (t) => {
+        statsW = waitFor('H.264 playback stats after fallback', (d, t) => {
             const tail = tailAfterLastStart(t);
             return /browser stats .*: [1-9][\d.]* fps, [\d.]+ Mb\/s/.test(tail);
-        }, 9000);
+        }, 9000, m);
     } catch (e) {
         statsW = { ms: null, error: String(e) };
     }

@@ -13,7 +13,7 @@ final class FMP4Muxer {
     private let width: Int
     private let height: Int
     private let codec: VideoCodec
-    private let sampleDuration: UInt32
+    private var sampleDuration: UInt32
     private let timescale: UInt32 = 90_000
     private var sequence: UInt32 = 0
     private var decodeTime: UInt64 = 0
@@ -23,6 +23,18 @@ final class FMP4Muxer {
         self.height = height
         self.codec = codec
         self.sampleDuration = UInt32(90_000 / max(fps, 1))
+    }
+
+    /// Changes the per-sample duration for subsequent fragments without resetting
+    /// sequence numbers or decodeTime, so the media timeline continues seamlessly
+    /// across an in-process frame-rate change.
+    func setFPS(_ fps: Int) {
+        sampleDuration = UInt32(90_000 / max(fps, 1))
+    }
+
+    /// Timeline diagnostics used by pure-logic tests.
+    var timelineState: (sequence: UInt32, decodeTime: UInt64, sampleDuration: UInt32) {
+        (sequence, decodeTime, sampleDuration)
     }
 
     /// `config` is the avcC (H.264) or hvcC (HEVC) payload without its box header.

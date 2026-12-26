@@ -61,6 +61,7 @@ let uiRelay = UIRelay()
 pipeline.onInit = { packet in hub.handleInit(packet) }
 pipeline.onCache = { initPacket, frames in hub.handleCache(initPacket: initPacket, frames: frames) }
 pipeline.onFrame = { packet, isKey in hub.handleFrame(packet, isKey: isKey) }
+pipeline.onCacheInvalidated = { hub.invalidateCache(reason: "frame rate change") }
 hub.onKeyframeRequest = { pipeline.requestKeyframe() }
 hub.onGeometryCheck = { width, height, dpr in
     geometryCoordinator.check(width: width, height: height, dpr: dpr)
@@ -226,35 +227,162 @@ geometryCoordinator.onRestart = { geometry, request in
     restartProcess(newConfig, "auto-fit to \(geometry.description)")
 }
 
-// Manual low-impact mode from the menu bar: re-resolve effective fps and restart
-// only when fps or sanitized geometry actually changes.
+// MARK: - In-process same-geometry frame-rate changes
+
+var menuBarController: MenuBarController?
+var captureRateUpdateInFlight = false
+var pendingCaptureFPS: Int?
+
+func makeMenuSummary(_ cfg: Config) -> String {
+    let streamNote = cfg.streamScale < 1 ? " · stream \(String(format: "%.2g", cfg.streamScale))×" : ""
+    return "\(cfg.pointWidth)×\(cfg.pointHeight) @\(cfg.scale)x · \(cfg.fps) fps · " +
+           "\(cfg.streamBitrate / 1_000_000) Mb/s\(streamNote) · \(cfg.effectiveVideoCodec.displayName)"
+}
+
+func updateMenuSummary() {
+    menuBarController?.updateSummary(makeMenuSummary(config), lowImpact: config.lowImpact)
+}
+
+/// True when only the effective frame rate changed: sanitized geometry, codec,
+/// stream dimensions/bitrate and requested fps are all unchanged.
+func canApplyFpsInProcess(from old: Config, to new: Config) -> Bool {
+    new.fps != old.fps &&
+        new.requestedFps == old.requestedFps &&
+        new.geometry == old.geometry &&
+        new.effectiveVideoCodec == old.effectiveVideoCodec &&
+        new.streamScale == old.streamScale &&
+        new.streamPixelWidth == old.streamPixelWidth &&
+        new.streamPixelHeight == old.streamPixelHeight &&
+        new.streamBitrate == old.streamBitrate
+}
+
+/// Applies a same-geometry fps change in place: display refresh, encoder/muxer/
+/// pipeline pacing, capture stream interval, server hello fps and menu summary.
+/// Falls back to the clean re-exec path if the display refresh is rejected.
+func applyInProcessFpsChange(to newConfig: Config, reason: String) {
+    guard !restartInProgress else { return }
+    let oldFPS = config.fps
+    let newFPS = newConfig.fps
+    guard newFPS != oldFPS else {
+        config = newConfig
+        updateMenuSummary()
+        return
+    }
+
+    // Synchronous on the main thread. If CoreGraphics rejects the in-place refresh
+    // update, fall back to the existing clean re-exec path before mutating anything
+    // else so there is no double update or race.
+    guard display.setRefreshRate(newFPS) else {
+        Log.shared.warn("in-place refresh update failed — falling back to restart for \(newFPS) fps")
+        config = newConfig
+        updateMenuSummary()
+        restartProcess(newConfig, "\(reason) (in-place refresh failed)")
+        return
+    }
+
+    config = newConfig
+    if let capReason = newConfig.fpsCapReason {
+        Log.shared.info("low-impact cap: \(newConfig.fps) fps (requested \(newConfig.requestedFps)) — \(capReason)")
+    } else {
+        Log.shared.info("frame rate cap cleared — restoring \(newConfig.fps) fps")
+    }
+    Log.shared.info("frame rate updated in-process: \(oldFPS) → \(newFPS) fps " +
+                    "@\(newConfig.pointWidth)x\(newConfig.pointHeight) pt (display id=\(displayID) unchanged, no reconnect) — \(reason)")
+    geometryCoordinator.updateFPS(newFPS)
+    pipeline.updateFrameRate(newFPS)
+    hub.updateFPS(newFPS)
+    updateMenuSummary()
+
+    // Serialize/coalesce capture stream configuration updates on the main queue:
+    // if a newer rate supersedes an in-flight update, loop to the latest target so
+    // the final capture interval matches the current config.
+    pendingCaptureFPS = newFPS
+    pumpCaptureRateUpdates()
+}
+
+func pumpCaptureRateUpdates() {
+    guard !restartInProgress else { return }
+    guard !captureRateUpdateInFlight, let target = pendingCaptureFPS else { return }
+    pendingCaptureFPS = nil
+    captureRateUpdateInFlight = true
+    Task.detached(priority: .userInitiated) {
+        do {
+            try await capture.updateFrameRate(target)
+            DispatchQueue.main.async {
+                captureRateUpdateInFlight = false
+                pumpCaptureRateUpdates()
+            }
+        } catch {
+            Log.shared.warn("capture frame rate update to \(target) fps failed: \(error.localizedDescription)")
+            DispatchQueue.main.async {
+                captureRateUpdateInFlight = false
+                guard !restartInProgress else { return }
+                if pendingCaptureFPS != nil {
+                    pumpCaptureRateUpdates()
+                } else if config.fps == target {
+                    Log.shared.warn("falling back to restart to apply \(target) fps after capture update failure")
+                    restartProcess(config, "capture frame rate update failed")
+                } else {
+                    pendingCaptureFPS = config.fps
+                    pumpCaptureRateUpdates()
+                }
+            }
+        }
+    }
+}
+
+// Manual low-impact mode from the menu bar: re-resolve effective fps; apply in
+// place when only fps changes at the same geometry, otherwise cleanly re-exec.
 let handleLowImpactToggle: (Bool) -> Void = { enabled in
     guard !restartInProgress else { return }
+    let previous = config
     var newConfig = config
     let changed = newConfig.setLowImpact(enabled, conditions: .current)
-    config = newConfig
     if changed {
-        Log.shared.info("low-impact mode \(enabled ? "on" : "off") — effective \(config.fps) fps")
-        restartProcess(newConfig, "low-impact mode \(enabled ? "on" : "off")")
+        Log.shared.info("low-impact mode \(enabled ? "on" : "off") — effective \(newConfig.fps) fps")
+        let reason = "low-impact mode \(enabled ? "on" : "off")"
+        if canApplyFpsInProcess(from: previous, to: newConfig) {
+            applyInProcessFpsChange(to: newConfig, reason: reason)
+        } else {
+            config = newConfig
+            updateMenuSummary()
+            restartProcess(newConfig, reason)
+        }
     } else {
+        config = newConfig
         Log.shared.info("low-impact mode \(enabled ? "on" : "off") — stays at \(config.fps) fps")
+        updateMenuSummary()
     }
 }
 
 // Automatic low-impact cap: react to macOS Low Power Mode and thermal pressure
-// changes while running; restart only when the effective fps/geometry changes.
+// changes while running; apply in place when only fps changes at the same geometry,
+// otherwise restart through the clean re-exec path.
 let handleRuntimeConditionsChange: () -> Void = {
     guard !restartInProgress else { return }
-    var newConfig = config
+    let previous = config
     let previousReason = config.fpsCapReason
+    var newConfig = config
     let changed = newConfig.refreshRuntimeFps(conditions: .current)
-    config = newConfig
     if changed {
         let reason = newConfig.fpsCapReason ?? "system conditions changed"
-        Log.shared.info("adaptive frame rate → \(config.fps) fps (\(reason))")
-        restartProcess(newConfig, "adaptive fps: \(reason)")
-    } else if newConfig.fpsCapReason != previousReason {
-        Log.shared.info("adaptive conditions: \(config.fps) fps (\(newConfig.fpsCapReason ?? "nominal"))")
+        Log.shared.info("adaptive frame rate → \(newConfig.fps) fps (\(reason))")
+        if canApplyFpsInProcess(from: previous, to: newConfig) {
+            applyInProcessFpsChange(to: newConfig, reason: "adaptive fps: \(reason)")
+        } else {
+            config = newConfig
+            updateMenuSummary()
+            restartProcess(newConfig, "adaptive fps: \(reason)")
+        }
+    } else {
+        config = newConfig
+        if newConfig.fpsCapReason != previousReason {
+            Log.shared.info("adaptive conditions: \(config.fps) fps (\(newConfig.fpsCapReason ?? "nominal"))")
+        }
+        if newConfig.fpsCapReason != previousReason || newConfig.lowImpact != previous.lowImpact ||
+            newConfig.fps != previous.fps {
+            updateMenuSummary()
+        }
     }
 }
 // HEVC -> H.264 fallback in --codec auto mode: a page whose MSE cannot decode the
@@ -320,14 +448,12 @@ if useUI {
     let links = addresses.map {
         MenuBarController.Link(label: $0.label, url: "http://\($0.ip):\(config.httpPort)/")
     }
-    let streamNote = config.streamScale < 1 ? " · stream \(String(format: "%.2g", config.streamScale))×" : ""
-    let summary = "\(config.pointWidth)×\(config.pointHeight) @\(config.scale)x · \(config.fps) fps · " +
-                  "\(config.streamBitrate / 1_000_000) Mb/s\(streamNote) · \(config.effectiveVideoCodec.displayName)"
-    let menuBar = MenuBarController(displayName: config.displayName, summary: summary,
+    let menuBar = MenuBarController(displayName: config.displayName, summary: makeMenuSummary(config),
                                     accessCode: config.accessCode, links: links,
                                     lowImpact: config.lowImpact,
                                     onLowImpactChanged: handleLowImpactToggle,
                                     onQuit: shutdown)
+    menuBarController = menuBar
     uiRelay.attach(menuBar)
     menuBar.setClientCount(hub.activeClientCount())
     nsApplication = app

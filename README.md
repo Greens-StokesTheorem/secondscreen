@@ -199,8 +199,12 @@ compositing, so SecondScreen can cap the stream at 30 fps:
 - **Automatic:** in macOS **Low Power Mode**, or when thermal state is **serious** or
   **critical**, the effective fps becomes `min(--fps, 30)` (default on; disable with
   `--no-auto-low-impact`). Low Power Mode and thermal-state changes are observed at
-  runtime; the host cleanly re-execs (same PID, ~0.5 s client reconnect) only when the
-  effective fps or sanitized geometry actually changes.
+  runtime: when the sanitized geometry stays the same, the host applies the new rate
+  **in place** (virtual display refresh, ScreenCaptureKit stream interval, encoder/muxer
+  timeline, live pacing, server `hello` fps and menu summary) with the same PID/display
+  ID and no client reconnect. Only when the rate change alters the sanitized geometry
+  (e.g. 1366×1024 @2 expands at 30 fps) does it cleanly re-exec (same PID, ~0.5 s
+  client reconnect).
 - **Manual:** menu-bar icon → **Low-impact mode (30 fps max)**, or launch with
   `--low-impact` (`--no-low-impact` turns the manual toggle off). Manual mode works
   even when automatic capping is disabled and is preserved across auto-fit/restarts.
@@ -212,7 +216,9 @@ compositing, so SecondScreen can cap the stream at 30 fps:
   H.264 budget: e.g. 1388×970 @2 fits at 30 fps where 60 fps downscales to 1224×856.
   The canonical requested panel geometry is preserved and re-sanitized whenever fps
   changes, so dropping to 30 fps can restore the larger resolution and leaving
-  low-impact re-sanitizes it back for 60 fps.
+  low-impact re-sanitizes it back for 60 fps; an in-place rate change therefore happens
+  only when the sanitized geometry is unchanged (otherwise the clean re-exec path
+  rebuilds the display at the new sanitized size).
 - Roughly halves virtual-display refresh, capture/encode work, keyframe bursts and
   client decode; in profiling, WindowServer CPU during cursor motion on the virtual
   display was median ~24% at 30 Hz vs ~40% at 60 Hz. Tradeoff: 30 fps motion cadence.
@@ -630,24 +636,32 @@ Test tooling lives in `bench/` (`bench/RESULTS.md` documents commands):
 
 - `scripts/test-config.sh` (+ `scripts/test-config.swift`) — pure-logic tests that
   compile `VideoCodec.swift` + `Config.swift` + `AccessCodeStore.swift` +
-  `VideoEncoder.swift`: **249 checks** covering CLI
+  `VideoEncoder.swift` + `FMP4Muxer.swift`: **256 checks** covering CLI
   parsing/defaults, `--auto-size` / `--no-auto-size` / explicit-geometry semantics,
   restart-style args, ports, access codes, clamps, the geometry sanitizer (device cases
   + invariant sweep), `fromClient` validation, access-code file persistence/dedup,
   adaptive low-impact/Low Power/thermal fps capping with geometry re-sanitization and
-  toggle semantics, stream-scale dimensions/bitrate/H.264 budget, codec policy and
-  RFC 6381 H.264/HEVC codec strings. No app launch or virtual display needed.
+  same-geometry toggle semantics, stream-scale dimensions/bitrate/H.264 budget, codec
+  policy, RFC 6381 H.264/HEVC codec strings and FMP4Muxer live rate/timeline continuity.
+  No app launch or virtual display needed.
 - `bench/codec-bench.swift` — synthetic H.264 vs HEVC encoder + fMP4 mux benchmark
   (`bench/results/codec-bench.json`), no virtual display; outputs decodable fMP4s.
 - `bench/codec-fallback-test.mjs` — mock-server + headless Edge test of the WebPage
   HEVC→H.264 fallback handshake, overlay switching/restoration and the no-fallback
   error path (`bench/results/v2-codec-fallback.json`).
 - `bench/runtime-toggle-test.mjs` — controlled single-display live test for runtime
-  low-impact toggling, automatic Low Power Mode/thermal handling and live HEVC→H.264
-  fallback (`bench/results/v1.3.1-runtime-live.json`). Uses test-only env hooks
-  (`SECONDSCREEN_TEST_HOOKS=1` for SIGUSR1 toggle/SIGUSR2 condition refresh and
-  `SECONDSCREEN_TEST_CONDITIONS_FILE` to supply nominal/lowPower/thermal conditions)
-  and `?nohevc=1`; refuses to run if another SecondScreen instance is active.
+  low-impact toggling, automatic Low Power Mode/thermal handling (in-process at same
+  geometry) and live HEVC→H.264 fallback (`bench/results/v1.3.2-runtime-live.json`).
+  Uses test-only env hooks (`SECONDSCREEN_TEST_HOOKS=1` for SIGUSR1 toggle/SIGUSR2
+  condition refresh and `SECONDSCREEN_TEST_CONDITIONS_FILE` to supply
+  nominal/lowPower/thermal conditions) and `?nohevc=1`; refuses to run if another
+  SecondScreen instance is active.
+- `bench/inprocess-fps-test.mjs` — controlled live test asserting same-geometry
+  low-impact/Low Power toggles apply in-process (no new `SecondScreen starting`, display
+  ID unchanged, effective 30/60Hz refresh + encoder/capture/pipeline/server rate logs,
+  active WebSocket viewer stays connected and receives frames, passive join `hello`
+  reports the new fps) while a geometry-expanding 1366×1024@2 toggle still cleanly
+  re-execs.
 - `bench/launch-bench.mjs` — spawns a binary on test ports 18787/18788 and records
   external wall time + log milestones for launch.
 - `bench/ws-bench.mjs` — measures WebSocket handshake and join→init/keyframe latency.
@@ -746,16 +760,16 @@ item).
 Package.swift
 Sources/VirtualDisplayBridge/   ObjC wrapper + private CGVirtualDisplay declarations
 Sources/SecondScreen/
-  main.swift                    startup ordering, auto-fit/fps re-exec, notifications, menu bar
+  main.swift                    startup ordering, auto-fit re-exec, in-process fps updates, menu bar
   VideoCodec.swift              CodecMode / VideoCodec enums (H.264, HEVC, auto)
   Config.swift                  CLI parsing, sanitizer, adaptive fps, stream scaling, codec
   AccessCodeStore.swift         saves/reuses the default access code across launches
-  GeometryCoordinator.swift     dedupes geometry reports and triggers the re-exec
+  GeometryCoordinator.swift     dedupes geometry reports, sanitizes with current fps, triggers re-exec
   Log.swift                     stdout + /tmp/secondscreen.log
-  VirtualDisplay.swift          creation, HiDPI/mode check, un-mirroring, arrangement
-  CaptureEngine.swift           ScreenCaptureKit stream (queueDepth 3, 420v)
-  VideoEncoder.swift            hardware H.264 real-time encoder (token API, drops)
-  FMP4Muxer.swift               mp4 boxes / fragmented segments
+  VirtualDisplay.swift          creation, HiDPI/mode check, un-mirroring, arrangement, refresh update
+  CaptureEngine.swift           ScreenCaptureKit stream (queueDepth 3, 420v), live frame-interval updates
+  VideoEncoder.swift            hardware H.264/HEVC real-time encoder (token API, drops, live fps)
+  FMP4Muxer.swift               mp4 boxes / fragmented segments, live per-sample duration
   StreamPipeline.swift          warm primed anchor, sparse/heartbeat pacing, token order
   StreamHub.swift               HTTP + WebSocket, passive/active clients, cache, code auth
   PowerAssertion.swift          keeps display/system awake while viewers are active

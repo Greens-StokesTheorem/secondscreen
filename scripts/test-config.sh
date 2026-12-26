@@ -10,6 +10,7 @@ trap 'rm -f "$BIN"' EXIT
 
 swiftc -O "$ROOT/Sources/SecondScreen/VideoCodec.swift" \
     "$ROOT/Sources/SecondScreen/VideoEncoder.swift" \
+    "$ROOT/Sources/SecondScreen/FMP4Muxer.swift" \
     "$ROOT/Sources/SecondScreen/Log.swift" \
     "$ROOT/Sources/SecondScreen/Config.swift" \
     "$ROOT/Sources/SecondScreen/AccessCodeStore.swift" \

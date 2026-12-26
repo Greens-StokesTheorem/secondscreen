@@ -309,6 +309,24 @@ struct ConfigTests {
         expect(!noChange && capped.fps == 30 && capped.lowImpact && capped.fpsCapReason == "low-impact mode",
                "menu toggle while already capped keeps fps, no needless rebuild")
 
+        // Same-geometry vs geometry-expanding toggles (main routes the former in-process).
+        var inplace = Config.parse(["--width", "1194", "--height", "834", "--scale", "2"],
+                                   conditions: nominal)
+        let inplaceGeometry = inplace.geometry
+        let inplaceOn = inplace.setLowImpact(true, conditions: nominal)
+        expect(inplaceOn && inplace.fps == 30 && inplace.geometry == inplaceGeometry,
+               "1194x834 low-impact on changes only fps (in-process eligible)")
+        let inplaceOff = inplace.setLowImpact(false, conditions: nominal)
+        expect(inplaceOff && inplace.fps == 60 && inplace.geometry == inplaceGeometry,
+               "1194x834 low-impact off changes only fps (in-process eligible)")
+        var expanding = Config.parse(["--width", "1366", "--height", "1024", "--scale", "2"],
+                                     conditions: nominal)
+        let expandingGeometry = expanding.geometry
+        let expandingOn = expanding.setLowImpact(true, conditions: nominal)
+        expect(expandingOn && expanding.fps == 30 && expanding.geometry != expandingGeometry &&
+               expanding.geometry.pointWidth == 1366 && expanding.geometry.pointHeight == 1024,
+               "1366x1024 low-impact on expands geometry (must restart)")
+
         // Restart-style args: requested fps/flags survive parsing and recompute the cap.
         let restartLow = Config.parse(["--width", "1194", "--height", "834", "--scale", "2",
                                        "--fps", "60", "--low-impact", "--auto-low-impact"], conditions: nominal)
@@ -447,6 +465,27 @@ struct ConfigTests {
         expect(VideoEncoder.codecString(decoderConfig: Data([0x01, 0x64, 0x00, 0x33, 0xFF]),
                                         codec: .h264) == "avc1.640033",
                "H.264 avcC → RFC 6381 codec string")
+
+        // MARK: FMP4 muxer setFPS keeps decode timeline continuity
+
+        let muxer = FMP4Muxer(width: 64, height: 64, fps: 60, codec: .h264)
+        _ = muxer.initSegment(config: Data([0x01, 0x64, 0x00, 0x1F, 0xFF]))
+        _ = muxer.mediaSegment(sample: Data([0, 0, 0, 1, 0x65]), isKey: true)
+        let m1 = muxer.timelineState
+        expect(m1.sequence == 1 && m1.decodeTime == 1500 && m1.sampleDuration == 1500,
+               "muxer starts at 60 fps (1500-tick samples)", "\(m1)")
+        muxer.setFPS(30)
+        let m2 = muxer.timelineState
+        expect(m2.sequence == 1 && m2.decodeTime == 1500 && m2.sampleDuration == 3000,
+               "muxer setFPS updates duration without resetting sequence/decodeTime", "\(m2)")
+        _ = muxer.mediaSegment(sample: Data([0, 0, 0, 1, 0x41]), isKey: false)
+        let m3 = muxer.timelineState
+        expect(m3.sequence == 2 && m3.decodeTime == 4500 && m3.sampleDuration == 3000,
+               "muxer continues timeline with new frame duration", "\(m3)")
+        _ = muxer.initSegment(config: Data([0x01, 0x64, 0x00, 0x1F, 0xFF]))
+        let m4 = muxer.timelineState
+        expect(m4.sequence == 0 && m4.decodeTime == 0 && m4.sampleDuration == 3000,
+               "muxer initSegment still resets sequence/decodeTime at cached anchor", "\(m4)")
 
         // MARK: AccessCodeStore persistence (file-backed, no app launch)
 
