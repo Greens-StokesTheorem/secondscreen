@@ -317,7 +317,10 @@ turns that into a virtual display geometry:
   **one** passive auto-fit per launch lineage: a second idle page reporting a
   different panel does not restart the host (it prewarms the current geometry and
   refits normally when the user taps it), so two idle pages can never ping-pong
-  process restarts.
+  process restarts. Measured with two idle pages reporting 1389×842@2 and 1920×1080@1:
+  pre-fix did 10 extra re-execs and 16 `/healthz` changes in 10 s, while this build
+  stayed at 2 starts total and 0 health changes; tapping a page or joining actively
+  still refit normally (`bench/RESULTS.md`).
 - **How it changes:** the host cleanly stops capture, the virtual display, and the
   encoder, then **re-execs the same binary** with the new geometry and all current
   options (access code, ports, bitrate, name, `--auto-size`/`--no-auto-size`, etc.).
@@ -633,14 +636,15 @@ video dimensions in the dynamic-geometry test (same PID; details in `bench/RESUL
 Test tooling lives in `bench/` (`bench/RESULTS.md` documents commands):
 
 - `scripts/test-config.sh` (+ `scripts/test-config.swift`) — pure-logic tests that
-  compile `VideoCodec.swift` + `Config.swift` + `AccessCodeStore.swift` +
-  `VideoEncoder.swift`: **249 checks** covering CLI
+  compile `VideoCodec.swift` + `Config.swift` + `GeometryCoordinator.swift` +
+  `AccessCodeStore.swift` + `VideoEncoder.swift`: **266 checks** covering CLI
   parsing/defaults, `--auto-size` / `--no-auto-size` / explicit-geometry semantics,
   restart-style args, ports, access codes, clamps, the geometry sanitizer (device cases
   + invariant sweep), `fromClient` validation, access-code file persistence/dedup,
   adaptive low-impact/Low Power/thermal fps capping with geometry re-sanitization and
-  toggle semantics, stream-scale dimensions/bitrate/H.264 budget, codec policy and
-  RFC 6381 H.264/HEVC codec strings. No app launch or virtual display needed.
+  toggle semantics, passive auto-fit one-shot budget/restart propagation, stream-scale
+  dimensions/bitrate/H.264 budget, codec policy and RFC 6381 H.264/HEVC codec strings.
+  No app launch or virtual display needed.
 - `bench/codec-bench.swift` — synthetic H.264 vs HEVC encoder + fMP4 mux benchmark
   (`bench/results/codec-bench.json`), no virtual display; outputs decodable fMP4s.
 - `bench/codec-fallback-test.mjs` — mock-server + headless Edge test of the WebPage

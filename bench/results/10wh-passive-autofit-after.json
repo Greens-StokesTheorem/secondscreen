@@ -1,0 +1,88 @@
+{
+  "binary": ".build/release/SecondScreen",
+  "baselineMode": false,
+  "base": "http://127.0.0.1:19887",
+  "logPath": "/tmp/10wh-passive-after.log",
+  "startedAt": "2026-12-26T22:30:41.673Z",
+  "params": {
+    "width": 1194,
+    "height": 834,
+    "scale": 2,
+    "autoSize": true,
+    "stormWindowMs": 10000
+  },
+  "phases": {
+    "initial": {
+      "health": "ok 1194x834@2",
+      "starts": 1,
+      "pid": "69160"
+    },
+    "firstPassiveFit": {
+      "startsBefore": 1,
+      "startsAfter": 2,
+      "health": "ok 1308x792@2",
+      "firstFitMs": 272,
+      "pid": "69160",
+      "pageAPrewarmed": true
+    },
+    "storm": {
+      "windowMs": 10000,
+      "startsBefore": 2,
+      "startsAfter": 2,
+      "startsDuring": 0,
+      "healthBefore": "ok 1308x792@2",
+      "healthAfter": "ok 1308x792@2",
+      "healthChanges": 0,
+      "healthTrace": [
+        {
+          "ms": 0,
+          "health": "ok 1308x792@2"
+        }
+      ],
+      "startTrace": [
+        {
+          "ms": 0,
+          "starts": 2
+        }
+      ],
+      "reconfigsDuring": 0,
+      "ignoredPassiveLogLines": 1,
+      "bPrewarmed": true,
+      "bPrewarmMs": 277,
+      "pid": "69160"
+    },
+    "activateSecondClient": {
+      "startsBefore": 2,
+      "startsAfter": 3,
+      "startsDelta": 1,
+      "health": "ok 1920x1080@1",
+      "activateMs": 846,
+      "pid": "69160"
+    },
+    "activeThirdClient": {
+      "startsBefore": 3,
+      "startsAfter": 4,
+      "startsDelta": 1,
+      "health": "ok 1024x768@2",
+      "fitMs": 1005,
+      "pid": "69160"
+    }
+  },
+  "hostPid": 69160,
+  "final": {
+    "health": "ok 1024x768@2",
+    "starts": 4,
+    "pid": "69160",
+    "ignoredPassiveLogLines": 2,
+    "pageErrors": []
+  },
+  "pidPreservedAcrossRefits": true,
+  "pageErrors": [],
+  "ok": true,
+  "expectation": "fixed: <=2 starts total, stable health, active refits still work",
+  "cleanup": {
+    "hostAlive": false,
+    "httpPortBusy": false,
+    "wsPortBusy": false
+  }
+}

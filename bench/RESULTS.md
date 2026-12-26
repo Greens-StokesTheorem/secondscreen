@@ -175,6 +175,53 @@ landscape viewport (and fixed-landscape reports in a portrait viewport) are norm
 to the actual orientation (`bench/results/v2-geometry-report.json`, all 11 steps
 passed, zero page errors).
 
+## Passive auto-fit restart storm fix (10wh-passive-autofit)
+
+Two headless Edge pages joined in passive prewarm mode (no autostart) against a host
+started on ports 19887/19888 with `--width 1194 --height 834 --scale 2 --auto-size
+--no-arrange --no-cursor --access-code 123456`, `SECONDSCREEN_NO_UI=1`,
+`SECONDSCREEN_VIRTUAL_SERIAL=18`: page A reported `1389×842@2` (sanitized to
+`1308×792@2`) and page B reported `1920×1080@1`. The fix allows at most one
+passive-triggered auto-fit per launch lineage, persisted across `execv` via the internal
+`--passive-auto-fit-used` flag; active join/activate requests are never gated. The 10 s
+storm window started after page B joined (and page A had reconnected/prewarmed).
+Baseline is `main` (`153a124`) built in `/Users/autumn/secondscreen`; fixed is this
+branch. Raw JSON: `bench/results/10wh-passive-autofit-before.json` and
+`bench/results/10wh-passive-autofit-after.json`.
+
+| Metric (10 s storm, two idle passive pages) | Baseline (main) | Fixed (`10wh-passive-autofit`) |
+|---|---:|---:|
+| Starts before page A / after first passive fit | 1 → 2 | 1 → 2 (272 ms) |
+| Extra `SecondScreen starting` during storm | +10 (12 total) | **0 (2 total)** |
+| `/healthz` changes during storm | 16 (ping-pong `1308x792@2` ↔ `1920x1080@1`, incl. transient nulls) | **0** (`ok 1308x792@2` throughout) |
+| Auto-fit reconfigurations during storm | 10 | **0** |
+| Ignored passive auto-fit log lines during storm | 0 | 1 (page B suppressed; still prewarmed in 277 ms) |
+| Tap page B after passive budget spent | not measured (`--baseline` skips active steps) | refit to `ok 1920x1080@1` in 846 ms, starts 2→3 |
+| Third active client (`1024×768@2`) | not measured | refit to `ok 1024x768@2` in 1005 ms, starts 3→4 |
+| PID preserved across refits / page errors / cleanup | yes (`68943`) / 0 / clean | yes (`69160`) / 0 / clean |
+
+Both runs returned `ok: true` (baseline mode expects churn; fixed mode asserts stability
+and active-path refits). `scripts/test-config.sh` passes 266/266 pure-logic checks,
+including passive-budget parsing, restart-arg propagation and coordinator gating.
+
+Reproduce (no other SecondScreen running; creates one virtual display on serial 18;
+cleans up host/Edge processes):
+
+```bash
+cd /Users/autumn/.local/share/opencode/worktree/818e8e/10wh-passive-autofit
+swift build -c release
+# Baseline from main (pre-fix) in baseline mode:
+node bench/passive-autofit-storm-test.mjs \
+  /Users/autumn/secondscreen/.build/release/SecondScreen \
+  bench/results/10wh-passive-autofit-before.json \
+  /tmp/10wh-passive-before.log --baseline
+# Fixed build (asserts <=2 total starts, stable health, active refits):
+node bench/passive-autofit-storm-test.mjs \
+  .build/release/SecondScreen \
+  bench/results/10wh-passive-autofit-after.json \
+  /tmp/10wh-passive-after.log
+```
+
 ## Access persistence + orientation normalization (v1.2.2)
 
 - **Mac side:** a default (non-explicit) access code is generated once and saved to

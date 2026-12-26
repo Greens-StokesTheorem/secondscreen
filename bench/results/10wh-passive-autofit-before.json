@@ -1,0 +1,176 @@
+{
+  "binary": "/Users/autumn/secondscreen/.build/release/SecondScreen",
+  "baselineMode": true,
+  "base": "http://127.0.0.1:19887",
+  "logPath": "/tmp/10wh-passive-before.log",
+  "startedAt": "2026-12-26T22:30:20.070Z",
+  "params": {
+    "width": 1194,
+    "height": 834,
+    "scale": 2,
+    "autoSize": true,
+    "stormWindowMs": 10000
+  },
+  "phases": {
+    "initial": {
+      "health": "ok 1194x834@2",
+      "starts": 1,
+      "pid": "68943"
+    },
+    "firstPassiveFit": {
+      "startsBefore": 1,
+      "startsAfter": 2,
+      "health": "ok 1308x792@2",
+      "firstFitMs": 117,
+      "pid": "68943",
+      "pageAPrewarmed": true
+    },
+    "storm": {
+      "windowMs": 10000,
+      "startsBefore": 2,
+      "startsAfter": 12,
+      "startsDuring": 10,
+      "healthBefore": "ok 1308x792@2",
+      "healthAfter": "ok 1308x792@2",
+      "healthChanges": 16,
+      "healthTrace": [
+        {
+          "ms": 0,
+          "health": "ok 1308x792@2"
+        },
+        {
+          "ms": 276,
+          "health": "ok 1920x1080@1"
+        },
+        {
+          "ms": 1079,
+          "health": null
+        },
+        {
+          "ms": 1334,
+          "health": "ok 1308x792@2"
+        },
+        {
+          "ms": 2185,
+          "health": null
+        },
+        {
+          "ms": 2450,
+          "health": "ok 1920x1080@1"
+        },
+        {
+          "ms": 3118,
+          "health": null
+        },
+        {
+          "ms": 3404,
+          "health": "ok 1308x792@2"
+        },
+        {
+          "ms": 4279,
+          "health": null
+        },
+        {
+          "ms": 4615,
+          "health": "ok 1920x1080@1"
+        },
+        {
+          "ms": 5387,
+          "health": "ok 1308x792@2"
+        },
+        {
+          "ms": 6456,
+          "health": "ok 1920x1080@1"
+        },
+        {
+          "ms": 7364,
+          "health": null
+        },
+        {
+          "ms": 7629,
+          "health": "ok 1308x792@2"
+        },
+        {
+          "ms": 8468,
+          "health": null
+        },
+        {
+          "ms": 8723,
+          "health": "ok 1920x1080@1"
+        },
+        {
+          "ms": 9520,
+          "health": "ok 1308x792@2"
+        }
+      ],
+      "startTrace": [
+        {
+          "ms": 0,
+          "starts": 2
+        },
+        {
+          "ms": 276,
+          "starts": 3
+        },
+        {
+          "ms": 1334,
+          "starts": 4
+        },
+        {
+          "ms": 2450,
+          "starts": 5
+        },
+        {
+          "ms": 3404,
+          "starts": 6
+        },
+        {
+          "ms": 4615,
+          "starts": 7
+        },
+        {
+          "ms": 5387,
+          "starts": 8
+        },
+        {
+          "ms": 6456,
+          "starts": 9
+        },
+        {
+          "ms": 7629,
+          "starts": 10
+        },
+        {
+          "ms": 8468,
+          "starts": 11
+        },
+        {
+          "ms": 9520,
+          "starts": 12
+        }
+      ],
+      "reconfigsDuring": 10,
+      "ignoredPassiveLogLines": 0,
+      "bPrewarmed": true,
+      "bPrewarmMs": 1079,
+      "pid": "68943"
+    }
+  },
+  "hostPid": 68943,
+  "final": {
+    "health": "ok 1308x792@2",
+    "starts": 12,
+    "pid": "68943",
+    "ignoredPassiveLogLines": 0,
+    "pageErrors": []
+  },
+  "pidPreservedAcrossRefits": true,
+  "pageErrors": [],
+  "ok": true,
+  "expectation": "baseline: passive pages cause repeated starts/health flips",
+  "cleanup": {
+    "hostAlive": false,
+    "httpPortBusy": false,
+    "wsPortBusy": false
+  }
+}
