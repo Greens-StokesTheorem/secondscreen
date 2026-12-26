@@ -6,12 +6,14 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BIN="$(mktemp -t secondscreen-config-tests)"
-trap 'rm -f "$BIN"' EXIT
+TEST_LOG="$(mktemp -t secondscreen-config-test-log)"
+trap 'rm -f "$BIN" "$TEST_LOG"' EXIT
 
 swiftc -O "$ROOT/Sources/SecondScreen/VideoCodec.swift" \
     "$ROOT/Sources/SecondScreen/VideoEncoder.swift" \
     "$ROOT/Sources/SecondScreen/Log.swift" \
     "$ROOT/Sources/SecondScreen/Config.swift" \
+    "$ROOT/Sources/SecondScreen/GeometryCoordinator.swift" \
     "$ROOT/Sources/SecondScreen/AccessCodeStore.swift" \
     "$ROOT/scripts/test-config.swift" -o "$BIN"
-"$BIN"
+SECONDSCREEN_LOG="$TEST_LOG" "$BIN"

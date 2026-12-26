@@ -88,6 +88,11 @@ struct Config {
     /// Adopt the tablet's reported panel size/aspect when a sole viewer connects
     /// (and on rotation). --no-auto-size keeps the startup geometry fixed.
     var autoSize = true
+    /// One-shot budget for passive (not-yet-active) prewarm auto-fit, persisted across
+    /// re-exec via the internal --passive-auto-fit-used flag. Prevents two idle pages
+    /// with different panels from ping-ponging full process restarts. Active viewers
+    /// (join/activate/rotate) are never blocked by this flag.
+    var passiveAutoFitUsed = false
     var verbose = false
     var showHelp = false
 
@@ -233,6 +238,10 @@ struct Config {
                 explicitAutoSize = true
             case "--no-auto-size":
                 explicitAutoSize = false
+            case "--passive-auto-fit-used":
+                // Internal restart flag (not advertised in --help): the launch lineage
+                // already spent its one passive auto-fit re-exec.
+                config.passiveAutoFitUsed = true
             case "--verbose":
                 config.verbose = true
             default:

@@ -41,7 +41,8 @@ let executablePath: String = {
     return URL(fileURLWithPath: CommandLine.arguments[0]).standardizedFileURL.path
 }()
 let geometryCoordinator = GeometryCoordinator(current: config.geometry, fps: config.fps,
-                                               autoSize: config.autoSize, streamScale: config.streamScale)
+                                               autoSize: config.autoSize, streamScale: config.streamScale,
+                                               passiveAutoFitUsed: config.passiveAutoFitUsed)
 
 // Startup order is tuned for latency:
 //   1. listeners first (HTTP page/health answers almost immediately),
@@ -62,8 +63,8 @@ pipeline.onInit = { packet in hub.handleInit(packet) }
 pipeline.onCache = { initPacket, frames in hub.handleCache(initPacket: initPacket, frames: frames) }
 pipeline.onFrame = { packet, isKey in hub.handleFrame(packet, isKey: isKey) }
 hub.onKeyframeRequest = { pipeline.requestKeyframe() }
-hub.onGeometryCheck = { width, height, dpr in
-    geometryCoordinator.check(width: width, height: height, dpr: dpr)
+hub.onGeometryCheck = { width, height, dpr, passive in
+    geometryCoordinator.check(width: width, height: height, dpr: dpr, passive: passive)
 }
 hub.onClientCountChanged = { count in
     pipeline.setClientCount(count)
@@ -185,6 +186,7 @@ let makeRestartArguments: (Config) -> [String] = { cfg in
     args += [cfg.lowImpact ? "--low-impact" : "--no-low-impact"]
     args += [cfg.autoLowImpact ? "--auto-low-impact" : "--no-auto-low-impact"]
     args += ["--codec", cfg.codecMode.rawValue]
+    if cfg.passiveAutoFitUsed { args += ["--passive-auto-fit-used"] }
     if cfg.verbose { args += ["--verbose"] }
     return args
 }
@@ -220,9 +222,10 @@ let restartProcess: (Config, String) -> Void = { newConfig, reason in
 // Auto-fit reconfiguration: a sole viewer's panel size differs from the running
 // display. The new process recomputes fps capping and sanitizes geometry for its
 // active conditions.
-geometryCoordinator.onRestart = { geometry, request in
+geometryCoordinator.onRestart = { geometry, request, passiveAutoFitUsed in
     var newConfig = config
     newConfig.applyRequestedGeometry(request)
+    newConfig.passiveAutoFitUsed = passiveAutoFitUsed
     restartProcess(newConfig, "auto-fit to \(geometry.description)")
 }
 
