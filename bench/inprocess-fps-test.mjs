@@ -5,13 +5,13 @@
 //
 // Phase 2 usage:
 //   swift build -c release
-//   node bench/inprocess-fps-test.mjs .build/release/SecondScreen bench/results/v1.3.2-inprocess-fps-live.json
+//   node bench/inprocess-fps-test.mjs .build/release/SecondScreen bench/results/10wh-inprocess-fps-after.json
 import { spawn, execSync } from 'node:child_process';
 import fs from 'node:fs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const binary = process.argv[2] || `${ROOT}.build/release/SecondScreen`;
-const jsonOut = process.argv[3] || `${ROOT}bench/results/v1.3.2-inprocess-fps-live.json`;
+const jsonOut = process.argv[3] || `${ROOT}bench/results/10wh-inprocess-fps-after.json`;
 const LOG = '/tmp/inprocess-fps.log';
 const GEOM_LOG = '/tmp/inprocess-fps-geometry.log';
 const CONDITIONS = '/tmp/inprocess-fps-conditions';
@@ -32,7 +32,7 @@ function waitFor(path, desc, pred, timeout = 12000, from = 0) {
     while (Date.now() - t0 < timeout) {
         const delta = readLog(path).slice(from);
         if (pred(delta, readLog(path))) return { ms: Date.now() - t0, delta, text: readLog(path) };
-        sleepms(45);
+        sleepms(5);
     }
     throw new Error(`timeout waiting for ${desc}; lastLog=${tailAfterLastStart(readLog(path)).slice(-1600)}`);
 }
@@ -110,32 +110,35 @@ function connectActiveViewer() {
     });
 }
 
-function probeHelloFps() {
-    return new Promise((resolve, reject) => {
-        const ws = new WebSocket(`ws://127.0.0.1:${WS_PORT}/`);
-        ws.binaryType = 'arraybuffer';
-        const timer = setTimeout(() => {
-            try { ws.close(); } catch {}
-            reject(new Error('hello probe timeout'));
-        }, 3000);
-        ws.onopen = () => {
+/// Opens a passive WebSocket before a toggle (handshake done off the measured
+/// path), then `requestHello()` sends join and resolves with the `hello` message.
+async function openPassiveHelloProbe() {
+    const ws = new WebSocket(`ws://127.0.0.1:${WS_PORT}/`);
+    ws.binaryType = 'arraybuffer';
+    await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('hello probe open timeout')), 3000);
+        ws.onopen = () => { clearTimeout(timer); resolve(); };
+        ws.onerror = () => { clearTimeout(timer); reject(new Error('hello probe open error')); };
+    });
+    let resolveHello, rejectHello;
+    const helloPromise = new Promise((resolve, reject) => { resolveHello = resolve; rejectHello = reject; });
+    ws.onmessage = (ev) => {
+        if (typeof ev.data !== 'string') return;
+        try {
+            const msg = JSON.parse(ev.data);
+            if (msg.type === 'hello') resolveHello(msg);
+        } catch {}
+    };
+    ws.onerror = () => rejectHello(new Error('hello probe ws error'));
+    return {
+        requestHello() {
             ws.send(JSON.stringify({
                 type: 'join', code: CODE, width: 1194, height: 834, dpr: 2, ua: 'inprocess-probe', passive: true,
             }));
-        };
-        ws.onmessage = (ev) => {
-            if (typeof ev.data !== 'string') return;
-            try {
-                const msg = JSON.parse(ev.data);
-                if (msg.type === 'hello') {
-                    clearTimeout(timer);
-                    try { ws.close(); } catch {}
-                    resolve(msg);
-                }
-            } catch {}
-        };
-        ws.onerror = () => { clearTimeout(timer); reject(new Error('hello probe ws error')); };
-    });
+            return helloPromise;
+        },
+        close() { try { ws.close(); } catch {} },
+    };
 }
 
 async function stopHost(host) {
@@ -184,59 +187,95 @@ try {
     // Keep one active WebSocket viewer connected across all same-geometry rate changes.
     const viewer = await connectActiveViewer();
     assert(viewer.hello && viewer.hello.fps === 60, 'initial hello reports 60 fps');
+    waitFor(LOG, 'active viewer connected and live mode ready', (t) =>
+        t.includes('live mode on (warm anchor ready)') &&
+        /client active .* — 1 active/.test(t), 3000);
+    await sleep(50);
     const viewerFrames0 = viewer.frames;
 
     // 1) Manual low-impact ON via SIGUSR1 (same handler as the menu-bar toggle).
+    //    Main-thread immediate path (config/pipeline/hub/menu/encoder/hello) must
+    //    complete <100 ms; blocking display refresh + capture update complete async.
     var m = mark(LOG);
+    const helloProbeOn = await openPassiveHelloProbe();
+    var t0 = Date.now();
     process.kill(pid, 'SIGUSR1');
-    var w = waitFor(LOG, 'low-impact on in-process @30Hz', (d) =>
+    var imm = waitFor(LOG, 'low-impact on immediate in-process @30', (d) =>
         d.includes('low-impact mode on — effective 30 fps') &&
         d.includes('frame rate updated in-process: 60 → 30 fps') &&
         d.includes('low-impact cap: 30 fps (requested 60) — low-impact mode') &&
-        d.includes(`virtual display refresh updated: id=${displayId}`) &&
-        d.includes('1194x834 pt -> 2388x1668 px @30Hz') &&
-        d.includes('HEVC encoder frame rate updated: 1194x834 @30Hz (was 60Hz)') &&
-        d.includes(`capture frame rate updated: display ${displayId} at 1194x834 @30Hz`) &&
         d.includes('pipeline frame rate → 30 fps') &&
         d.includes('stream server frame rate → 30 fps') &&
-        d.includes('1 active viewer(s) unchanged'), 5000, m);
+        d.includes('1 active viewer(s) unchanged') &&
+        d.includes('HEVC encoder frame rate updated: 1194x834 @30Hz (was 60Hz)'), 2000, m);
+    let immediateMs = Date.now() - t0;
+    assert(immediateMs < 100, `low-impact ON immediate path took ${immediateMs}ms (want <100ms)`);
+    const helloOn = await helloProbeOn.requestHello();
+    const helloOnMs = Date.now() - t0;
+    helloProbeOn.close();
+    assert(helloOn.fps === 30, 'hello reports 30 fps after low-impact ON');
+    assert(helloOnMs < 100, `low-impact ON hello took ${helloOnMs}ms (want <100ms)`);
+    var done = waitFor(LOG, 'low-impact on display+capture async @30Hz', (d) =>
+        d.includes(`virtual display refresh updated: id=${displayId}`) &&
+        d.includes('1194x834 pt -> 2388x1668 px @30Hz') &&
+        d.includes(`capture frame rate updated: display ${displayId} at 1194x834 @30Hz`), 2500, m);
+    const displayCaptureOnMs = Date.now() - t0;
+    assert(displayCaptureOnMs < 2000, `low-impact ON display+capture took ${displayCaptureOnMs}ms (want <2s)`);
     await sleep(120);
     let delta = since(LOG, m);
     assert(count(readLog(LOG), 'SecondScreen starting') === starts0, 'in-process low-impact ON must not re-exec');
     assert(displayIds(delta).length === 0, 'in-process low-impact ON must not recreate the display');
     assert(!delta.includes('reconfiguring ('), 'in-process low-impact ON must not log reconfiguring');
     assert(!viewer.closed, 'active viewer must stay connected across low-impact ON');
-    assert((await probeHelloFps()).fps === 30, 'hello reports 30 fps after low-impact ON');
+    assert(delta.indexOf(`capture frame rate updated: display ${displayId} at 1194x834 @30Hz`) <
+           delta.indexOf(`virtual display refresh updated: id=${displayId}`),
+           'capture stream interval must update before display refresh is applied');
     assert((await health()) === 'ok 1194x834@2', 'health unchanged after low-impact ON');
     results.steps.push({
-        step: 'inprocess-low-impact-on', ms: w.ms, starts: count(readLog(LOG), 'SecondScreen starting'),
+        step: 'inprocess-low-impact-on', ms: displayCaptureOnMs, immediateMs, helloMs: helloOnMs,
+        displayCaptureMs: displayCaptureOnMs, starts: count(readLog(LOG), 'SecondScreen starting'),
         displayId, viewerFrames: viewer.frames,
     });
 
     // 2) Manual low-impact OFF via SIGUSR1 -> back to 60 fps in the same process.
     m = mark(LOG);
+    const helloProbeOff = await openPassiveHelloProbe();
+    t0 = Date.now();
     process.kill(pid, 'SIGUSR1');
-    w = waitFor(LOG, 'low-impact off in-process @60Hz', (d) =>
+    imm = waitFor(LOG, 'low-impact off immediate in-process @60', (d) =>
         d.includes('low-impact mode off — effective 60 fps') &&
         d.includes('frame rate updated in-process: 30 → 60 fps') &&
         d.includes('frame rate cap cleared — restoring 60 fps') &&
-        d.includes(`virtual display refresh updated: id=${displayId}`) &&
-        d.includes('1194x834 pt -> 2388x1668 px @60Hz') &&
-        d.includes('HEVC encoder frame rate updated: 1194x834 @60Hz (was 30Hz)') &&
-        d.includes(`capture frame rate updated: display ${displayId} at 1194x834 @60Hz`) &&
         d.includes('pipeline frame rate → 60 fps') &&
         d.includes('stream server frame rate → 60 fps') &&
-        d.includes('1 active viewer(s) unchanged'), 5000, m);
+        d.includes('1 active viewer(s) unchanged') &&
+        d.includes('HEVC encoder frame rate updated: 1194x834 @60Hz (was 30Hz)'), 2000, m);
+    immediateMs = Date.now() - t0;
+    assert(immediateMs < 100, `low-impact OFF immediate path took ${immediateMs}ms (want <100ms)`);
+    const helloOff = await helloProbeOff.requestHello();
+    const helloOffMs = Date.now() - t0;
+    helloProbeOff.close();
+    assert(helloOff.fps === 60, 'hello reports 60 fps after low-impact OFF');
+    assert(helloOffMs < 100, `low-impact OFF hello took ${helloOffMs}ms (want <100ms)`);
+    done = waitFor(LOG, 'low-impact off display+capture async @60Hz', (d) =>
+        d.includes(`virtual display refresh updated: id=${displayId}`) &&
+        d.includes('1194x834 pt -> 2388x1668 px @60Hz') &&
+        d.includes(`capture frame rate updated: display ${displayId} at 1194x834 @60Hz`), 2500, m);
+    const displayCaptureOffMs = Date.now() - t0;
+    assert(displayCaptureOffMs < 2000, `low-impact OFF display+capture took ${displayCaptureOffMs}ms (want <2s)`);
     await sleep(120);
     delta = since(LOG, m);
     assert(count(readLog(LOG), 'SecondScreen starting') === starts0, 'in-process low-impact OFF must not re-exec');
     assert(displayIds(delta).length === 0, 'in-process low-impact OFF must not recreate the display');
     assert(!delta.includes('reconfiguring ('), 'in-process low-impact OFF must not log reconfiguring');
     assert(!viewer.closed, 'active viewer must stay connected across low-impact OFF');
-    assert((await probeHelloFps()).fps === 60, 'hello reports 60 fps after low-impact OFF');
+    assert(delta.indexOf(`capture frame rate updated: display ${displayId} at 1194x834 @60Hz`) <
+           delta.indexOf(`virtual display refresh updated: id=${displayId}`),
+           'capture stream interval must update before display refresh (30->60)');
     assert((await health()) === 'ok 1194x834@2', 'health unchanged after low-impact OFF');
     results.steps.push({
-        step: 'inprocess-low-impact-off', ms: w.ms, starts: count(readLog(LOG), 'SecondScreen starting'),
+        step: 'inprocess-low-impact-off', ms: displayCaptureOffMs, immediateMs, helloMs: helloOffMs,
+        displayCaptureMs: displayCaptureOffMs, starts: count(readLog(LOG), 'SecondScreen starting'),
         displayId, viewerFrames: viewer.frames,
     });
 
@@ -244,58 +283,146 @@ try {
     //    already capped only updates the cap reason without any rate change.
     fs.writeFileSync(CONDITIONS, 'lowPower\n');
     m = mark(LOG);
+    const helloProbeLp = await openPassiveHelloProbe();
+    t0 = Date.now();
     process.kill(pid, 'SIGUSR2');
-    w = waitFor(LOG, 'Low Power in-process @30Hz', (d) =>
+    imm = waitFor(LOG, 'Low Power immediate in-process @30', (d) =>
         d.includes('adaptive frame rate → 30 fps (Low Power Mode)') &&
         d.includes('frame rate updated in-process: 60 → 30 fps') &&
         d.includes('low-impact cap: 30 fps (requested 60) — Low Power Mode') &&
+        d.includes('pipeline frame rate → 30 fps') &&
+        d.includes('stream server frame rate → 30 fps') &&
+        d.includes('1 active viewer(s) unchanged') &&
+        d.includes('HEVC encoder frame rate updated: 1194x834 @30Hz (was 60Hz)'), 2000, m);
+    immediateMs = Date.now() - t0;
+    assert(immediateMs < 100, `Low Power immediate path took ${immediateMs}ms (want <100ms)`);
+    const helloLp = await helloProbeLp.requestHello();
+    const helloLpMs = Date.now() - t0;
+    helloProbeLp.close();
+    assert(helloLp.fps === 30, 'hello reports 30 fps in Low Power Mode');
+    assert(helloLpMs < 100, `Low Power hello took ${helloLpMs}ms (want <100ms)`);
+    done = waitFor(LOG, 'Low Power display+capture async @30Hz', (d) =>
         d.includes(`virtual display refresh updated: id=${displayId}`) &&
         d.includes('1194x834 pt -> 2388x1668 px @30Hz') &&
-        d.includes('HEVC encoder frame rate updated: 1194x834 @30Hz (was 60Hz)') &&
-        d.includes(`capture frame rate updated: display ${displayId} at 1194x834 @30Hz`) &&
-        d.includes('1 active viewer(s) unchanged'), 5000, m);
+        d.includes(`capture frame rate updated: display ${displayId} at 1194x834 @30Hz`), 2500, m);
+    const displayCaptureLpMs = Date.now() - t0;
+    assert(displayCaptureLpMs < 2000, `Low Power display+capture took ${displayCaptureLpMs}ms (want <2s)`);
     await sleep(120);
     delta = since(LOG, m);
     assert(count(readLog(LOG), 'SecondScreen starting') === starts0, 'Low Power change must not re-exec');
     assert(displayIds(delta).length === 0, 'Low Power change must not recreate the display');
     assert(!viewer.closed, 'active viewer must stay connected across Low Power change');
-    assert((await probeHelloFps()).fps === 30, 'hello reports 30 fps in Low Power Mode');
     results.steps.push({
-        step: 'inprocess-auto-low-power-on', ms: w.ms, starts: count(readLog(LOG), 'SecondScreen starting'),
+        step: 'inprocess-auto-low-power-on', ms: displayCaptureLpMs, immediateMs, helloMs: helloLpMs,
+        displayCaptureMs: displayCaptureLpMs, starts: count(readLog(LOG), 'SecondScreen starting'),
         displayId,
     });
 
     fs.writeFileSync(CONDITIONS, 'thermalHot\n');
     m = mark(LOG);
     process.kill(pid, 'SIGUSR2');
-    w = waitFor(LOG, 'thermal reason update without rate change', (d) =>
+    const thermalWait = waitFor(LOG, 'thermal reason update without rate change', (d) =>
         d.includes('adaptive conditions: 30 fps (thermal pressure)'), 3000, m);
     await sleep(250);
     delta = since(LOG, m);
     assert(count(readLog(LOG), 'SecondScreen starting') === starts0, 'thermal while capped must not re-exec');
     assert(!delta.includes('frame rate updated in-process'), 'thermal reason switch must not apply a rate change');
     assert(!delta.includes('virtual display refresh updated'), 'thermal reason switch must not touch display');
-    results.steps.push({ step: 'auto-thermal-while-capped-no-restart', ms: w.ms });
+    results.steps.push({ step: 'auto-thermal-while-capped-no-restart', ms: thermalWait.ms });
 
     // 4) Back to nominal -> 60 fps in-process.
     fs.writeFileSync(CONDITIONS, 'nominal\n');
     m = mark(LOG);
+    const helloProbeNominal = await openPassiveHelloProbe();
+    t0 = Date.now();
     process.kill(pid, 'SIGUSR2');
-    w = waitFor(LOG, 'nominal restored in-process @60Hz', (d) =>
+    imm = waitFor(LOG, 'nominal immediate in-process @60', (d) =>
         d.includes('adaptive frame rate → 60 fps') &&
         d.includes('frame rate updated in-process: 30 → 60 fps') &&
         d.includes('frame rate cap cleared — restoring 60 fps') &&
+        d.includes('pipeline frame rate → 60 fps') &&
+        d.includes('stream server frame rate → 60 fps') &&
+        d.includes('1 active viewer(s) unchanged') &&
+        d.includes('HEVC encoder frame rate updated: 1194x834 @60Hz (was 30Hz)'), 2000, m);
+    immediateMs = Date.now() - t0;
+    assert(immediateMs < 100, `nominal restore immediate path took ${immediateMs}ms (want <100ms)`);
+    const helloNominal = await helloProbeNominal.requestHello();
+    const helloNominalMs = Date.now() - t0;
+    helloProbeNominal.close();
+    assert(helloNominal.fps === 60, 'hello reports 60 fps after nominal restore');
+    assert(helloNominalMs < 100, `nominal restore hello took ${helloNominalMs}ms (want <100ms)`);
+    done = waitFor(LOG, 'nominal display+capture async @60Hz', (d) =>
         d.includes(`virtual display refresh updated: id=${displayId}`) &&
         d.includes('1194x834 pt -> 2388x1668 px @60Hz') &&
-        d.includes('HEVC encoder frame rate updated: 1194x834 @60Hz (was 30Hz)') &&
-        d.includes(`capture frame rate updated: display ${displayId} at 1194x834 @60Hz`) &&
-        d.includes('1 active viewer(s) unchanged'), 5000, m);
+        d.includes(`capture frame rate updated: display ${displayId} at 1194x834 @60Hz`), 2500, m);
+    const displayCaptureNominalMs = Date.now() - t0;
+    assert(displayCaptureNominalMs < 2000, `nominal display+capture took ${displayCaptureNominalMs}ms (want <2s)`);
     await sleep(120);
     delta = since(LOG, m);
     assert(count(readLog(LOG), 'SecondScreen starting') === starts0, 'nominal restore must not re-exec');
     assert(displayIds(delta).length === 0, 'nominal restore must not recreate the display');
     assert(!viewer.closed, 'active viewer must stay connected across nominal restore');
-    assert((await probeHelloFps()).fps === 60, 'hello reports 60 fps after nominal restore');
+    results.steps.push({
+        step: 'inprocess-auto-nominal-restored', ms: displayCaptureNominalMs,
+        immediateMs, helloMs: helloNominalMs, displayCaptureMs: displayCaptureNominalMs,
+        starts: count(readLog(LOG), 'SecondScreen starting'), displayId,
+    });
+
+    // 4b) Rapid 60 -> 30 -> 60 toggle: immediate updates both land, background
+    //     capture/display coalescing converges on the final 60Hz target without re-exec.
+    m = mark(LOG);
+    const helloProbeRapid = await openPassiveHelloProbe();
+    t0 = Date.now();
+    process.kill(pid, 'SIGUSR1');
+    const rapidOn = waitFor(LOG, 'rapid toggle on immediate', (d) =>
+        d.includes('low-impact mode on — effective 30 fps') &&
+        d.includes('frame rate updated in-process: 60 → 30 fps') &&
+        d.includes('stream server frame rate → 30 fps') &&
+        d.includes('HEVC encoder frame rate updated: 1194x834 @30Hz (was 60Hz)'), 2000, m);
+    const rapidOnMs = Date.now() - t0;
+    const t1 = Date.now();
+    process.kill(pid, 'SIGUSR1');
+    const rapidOff = waitFor(LOG, 'rapid toggle off immediate', (d) =>
+        d.includes('low-impact mode off — effective 60 fps') &&
+        d.includes('frame rate updated in-process: 30 → 60 fps') &&
+        d.includes('stream server frame rate → 60 fps') &&
+        d.includes('HEVC encoder frame rate updated: 1194x834 @60Hz (was 30Hz)'), 2000, m);
+    const rapidOffMs = Date.now() - t1;
+    assert(rapidOnMs < 100 && rapidOffMs < 100,
+           `rapid toggle immediate paths took ${rapidOnMs}/${rapidOffMs}ms (want <100ms each)`);
+    const helloRapid = await helloProbeRapid.requestHello();
+    const helloRapidMs = Date.now() - t1;
+    helloProbeRapid.close();
+    assert(helloRapid.fps === 60, 'hello reports 60 fps after rapid toggle');
+    assert(helloRapidMs < 100, `rapid toggle hello took ${helloRapidMs}ms (want <100ms)`);
+    const converge = waitFor(LOG, 'rapid toggle background convergence to 60Hz', (d) => {
+        const refreshes = [...d.matchAll(/virtual display refresh updated:[^\n]*/g)].map((x) => x[0]);
+        const captures = [...d.matchAll(/capture frame rate updated:[^\n]*/g)].map((x) => x[0]);
+        if (!refreshes.length || !captures.length) return false;
+        return refreshes[refreshes.length - 1].includes('@60Hz') &&
+               captures[captures.length - 1].includes('@60Hz');
+    }, 3000, m);
+    const convergeMs = Date.now() - t1;
+    assert(convergeMs < 2000, `rapid toggle convergence took ${convergeMs}ms (want <2s)`);
+    await sleep(250);
+    delta = since(LOG, m);
+    const refreshLines = [...delta.matchAll(/virtual display refresh updated:[^\n]*/g)].map((x) => x[0]);
+    const captureLines = [...delta.matchAll(/capture frame rate updated:[^\n]*/g)].map((x) => x[0]);
+    assert(refreshLines.length > 0 && refreshLines[refreshLines.length - 1].includes('@60Hz'),
+           'rapid toggle must settle display on 60Hz: ' + JSON.stringify(refreshLines));
+    assert(captureLines.length > 0 && captureLines[captureLines.length - 1].includes('@60Hz'),
+           'rapid toggle must settle capture on 60Hz: ' + JSON.stringify(captureLines));
+    assert(count(readLog(LOG), 'SecondScreen starting') === starts0, 'rapid toggle must stay in-process');
+    assert(displayIds(delta).length === 0, 'rapid toggle must not recreate the display');
+    assert(!delta.includes('reconfiguring ('), 'rapid toggle must not log reconfiguring');
+    assert(!viewer.closed, 'active viewer must stay connected across rapid toggle');
+    assert((await health()) === 'ok 1194x834@2', 'health unchanged after rapid toggle');
+    results.steps.push({
+        step: 'rapid-toggle-60-30-60-convergence', ms: convergeMs,
+        immediateMs: rapidOnMs, immediateOffMs: rapidOffMs, helloMs: helloRapidMs, convergeMs,
+        displayRefreshes: refreshLines.length, captureUpdates: captureLines.length,
+        starts: count(readLog(LOG), 'SecondScreen starting'), displayId,
+    });
 
     // Active viewer keeps receiving live frames after the rate changes (the sparse
     // idle heartbeat arrives within ~5 s; any real screen change would be faster).
@@ -304,7 +431,7 @@ try {
     assert(!viewer.closed, 'active viewer must still be connected after all toggles');
     assert(viewer.frames > viewerFrames0, 'active viewer must keep receiving frames in-process');
     results.steps.push({
-        step: 'inprocess-nominal-restored-active-viewer', ms: w.ms,
+        step: 'inprocess-active-viewer-frames',
         starts: count(readLog(LOG), 'SecondScreen starting'), displayId,
         framesBefore: viewerFrames0, framesAfter: viewer.frames,
     });
@@ -321,7 +448,7 @@ try {
     const geomPid = host.pid;
     const geomInitial = waitFor(GEOM_LOG, 'geometry case initial 1176x882@60', (t) =>
         t.includes('virtual display created: id=') && t.includes('1176x882 pt -> 2352x1764 px @60Hz') &&
-        t.includes('H.264 encoder ready: 1176x882 @60Hz') &&
+        t.includes('H.264 encoder ready: 2352x1764 @60Hz') &&
         t.includes('capture started for display') && t.includes('2352x1764 @60Hz') &&
         t.includes('capture running'), 12000);
     let geomStarts = count(readLog(GEOM_LOG), 'SecondScreen starting');
@@ -333,12 +460,12 @@ try {
     // Low-impact ON expands 1366x1024@2 from 1176x882 to native 1366x1024 -> re-exec.
     m = mark(GEOM_LOG);
     process.kill(geomPid, 'SIGUSR1');
-    w = waitFor(GEOM_LOG, 'geometry-expanding low-impact ON restarts to 1366x1024@30', (d, full) =>
+    const geomRestartOn = waitFor(GEOM_LOG, 'geometry-expanding low-impact ON restarts to 1366x1024@30', (d, full) =>
         count(full, 'SecondScreen starting') === geomStarts + 1 &&
         d.includes('reconfiguring (low-impact mode on) → 1366x1024 pt @2x, 30 fps…') &&
         tailAfterLastStart(full).includes('low-impact cap: 30 fps (requested 60) — low-impact mode') &&
         tailAfterLastStart(full).includes('1366x1024 pt -> 2732x2048 px @30Hz') &&
-        tailAfterLastStart(full).includes('H.264 encoder ready: 1366x1024 @30Hz') &&
+        tailAfterLastStart(full).includes('H.264 encoder ready: 2732x2048 @30Hz') &&
         tailAfterLastStart(full).includes('2732x2048 @30Hz') &&
         tailAfterLastStart(full).includes('capture running'), 12000, m);
     geomStarts = count(readLog(GEOM_LOG), 'SecondScreen starting');
@@ -347,18 +474,18 @@ try {
     assert((await health()) === 'ok 1366x1024@2', 'geometry case health at 1366x1024@2');
     const geomId1 = displayIds(readLog(GEOM_LOG)).pop();
     results.steps.push({
-        step: 'geometry-expanding-low-impact-on-restart', ms: w.ms, starts: geomStarts,
+        step: 'geometry-expanding-low-impact-on-restart', ms: geomRestartOn.ms, starts: geomStarts,
         displayIdBefore: geomId0, displayIdAfter: geomId1,
     });
 
     // Low-impact OFF shrinks back to 1176x882@2 -> re-exec again.
     m = mark(GEOM_LOG);
     process.kill(geomPid, 'SIGUSR1');
-    w = waitFor(GEOM_LOG, 'geometry-shrinking low-impact OFF restarts to 1176x882@60', (d, full) =>
+    const geomRestartOff = waitFor(GEOM_LOG, 'geometry-shrinking low-impact OFF restarts to 1176x882@60', (d, full) =>
         count(full, 'SecondScreen starting') === geomStarts + 1 &&
         d.includes('reconfiguring (low-impact mode off) → 1176x882 pt @2x, 60 fps…') &&
         tailAfterLastStart(full).includes('1176x882 pt -> 2352x1764 px @60Hz') &&
-        tailAfterLastStart(full).includes('H.264 encoder ready: 1176x882 @60Hz') &&
+        tailAfterLastStart(full).includes('H.264 encoder ready: 2352x1764 @60Hz') &&
         tailAfterLastStart(full).includes('2352x1764 @60Hz') &&
         tailAfterLastStart(full).includes('capture running'), 12000, m);
     geomStarts = count(readLog(GEOM_LOG), 'SecondScreen starting');
@@ -366,7 +493,7 @@ try {
     assert(!since(GEOM_LOG, m).includes('frame rate updated in-process'), 'geometry shrink must not use in-process path');
     assert((await health()) === 'ok 1176x882@2', 'geometry case health restored to 1176x882@2');
     results.steps.push({
-        step: 'geometry-shrinking-low-impact-off-restart', ms: w.ms, starts: geomStarts,
+        step: 'geometry-shrinking-low-impact-off-restart', ms: geomRestartOff.ms, starts: geomStarts,
         displayId: displayIds(readLog(GEOM_LOG)).pop(),
     });
 
@@ -386,7 +513,9 @@ console.log(JSON.stringify({
     ok: results.ok, error: results.error, pid: results.pid, displayId: results.displayId,
     finalHealth: results.finalHealth, finalStarts: results.finalStarts,
     steps: results.steps.map((s) => ({
-        step: s.step, ms: s.ms, starts: s.starts, displayId: s.displayId,
+        step: s.step, ms: s.ms, immediateMs: s.immediateMs, immediateOffMs: s.immediateOffMs,
+        helloMs: s.helloMs, displayCaptureMs: s.displayCaptureMs, convergeMs: s.convergeMs,
+        starts: s.starts, displayId: s.displayId,
         framesBefore: s.framesBefore, framesAfter: s.framesAfter,
     })),
 }, null, 2));

@@ -9,7 +9,7 @@ import fs from 'node:fs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const binary = process.argv[2] || `${ROOT}.build/release/SecondScreen`;
-const jsonOut = process.argv[3] || `${ROOT}bench/results/v1.3.2-runtime-live.json`;
+const jsonOut = process.argv[3] || `${ROOT}bench/results/10wh-inprocess-fps-runtime.json`;
 const LOG = '/tmp/runtime-live.log';
 const CONDITIONS = '/tmp/runtime-live-conditions';
 const PORT = 18787, WS_PORT = 18788, CODE = '123456';
@@ -28,7 +28,7 @@ function waitFor(desc, pred, timeout = 10000, from = 0) {
         const text = readLog();
         const delta = text.slice(from);
         if (pred(delta, text)) return { ms: Date.now() - t0, delta, text };
-        sleepms(45);
+        sleepms(5);
     }
     throw new Error(`timeout waiting for ${desc}; lastLog=${tailAfterLastStart(readLog()).slice(-1200)}`);
 }
@@ -86,68 +86,83 @@ try {
 
     // 1) Runtime manual low-impact ON via SIGUSR1 (same handler as menu-bar toggle).
     //    Same geometry 1194x834@2 -> applied in-process, no re-exec, same display ID.
+    //    Immediate main-path logs vs async capture/display completion are timed apart.
     var m = mark();
+    var t0 = Date.now();
     process.kill(pid, 'SIGUSR1');
-    let w = waitFor('manual low-impact on -> in-process 30Hz', (d) =>
+    var imm = waitFor('manual low-impact on immediate -> 30 fps', (d) =>
         d.includes('low-impact mode on — effective 30 fps') &&
         d.includes('frame rate updated in-process: 60 → 30 fps') &&
         d.includes('low-impact cap: 30 fps (requested 60) — low-impact mode') &&
+        d.includes('HEVC encoder frame rate updated: 1194x834 @30Hz (was 60Hz)') &&
+        d.includes('pipeline frame rate → 30 fps') &&
+        d.includes('stream server frame rate → 30 fps'), 2000, m);
+    var immediateMs = Date.now() - t0;
+    var w = waitFor('manual low-impact on display+capture async @30Hz', (d) =>
         d.includes(`virtual display refresh updated: id=${displayId}`) &&
         d.includes('2388x1668 px @30Hz') &&
-        d.includes('HEVC encoder frame rate updated: 1194x834 @30Hz (was 60Hz)') &&
-        d.includes(`capture frame rate updated: display ${displayId} at 1194x834 @30Hz`) &&
-        d.includes('pipeline frame rate → 30 fps') &&
-        d.includes('stream server frame rate → 30 fps'), 6000, m);
+        d.includes(`capture frame rate updated: display ${displayId} at 1194x834 @30Hz`), 2500, m);
+    const displayCaptureMs = Date.now() - t0;
     await sleep(150);
     let after = readLog();
     assert(count(after, 'SecondScreen starting') === starts, 'manual low-impact ON must stay in-process');
     assert(displayIds(after.slice(m)).length === 0, 'manual low-impact ON must not recreate display');
     assert(!after.slice(m).includes('reconfiguring ('), 'manual low-impact ON must not log reconfiguring');
     assert((await health()) === 'ok 1194x834@2', 'health unchanged after low-impact ON');
-    results.steps.push({ step: 'runtime-low-impact-on', ms: w.ms, starts, displayId,
-        tail: briefLines(w.delta) });
+    results.steps.push({ step: 'runtime-low-impact-on', ms: displayCaptureMs, immediateMs,
+        displayCaptureMs, starts, displayId, tail: briefLines(w.delta) });
 
     // 2) Runtime manual low-impact OFF -> back to 60 fps HEVC in-process.
     m = mark();
+    t0 = Date.now();
     process.kill(pid, 'SIGUSR1');
-    w = waitFor('manual low-impact off -> in-process 60Hz', (d) =>
+    imm = waitFor('manual low-impact off immediate -> 60 fps', (d) =>
         d.includes('low-impact mode off — effective 60 fps') &&
         d.includes('frame rate updated in-process: 30 → 60 fps') &&
         d.includes('frame rate cap cleared — restoring 60 fps') &&
+        d.includes('HEVC encoder frame rate updated: 1194x834 @60Hz (was 30Hz)') &&
+        d.includes('pipeline frame rate → 60 fps') &&
+        d.includes('stream server frame rate → 60 fps'), 2000, m);
+    immediateMs = Date.now() - t0;
+    w = waitFor('manual low-impact off display+capture async @60Hz', (d) =>
         d.includes(`virtual display refresh updated: id=${displayId}`) &&
         d.includes('2388x1668 px @60Hz') &&
-        d.includes('HEVC encoder frame rate updated: 1194x834 @60Hz (was 30Hz)') &&
-        d.includes(`capture frame rate updated: display ${displayId} at 1194x834 @60Hz`) &&
-        d.includes('pipeline frame rate → 60 fps') &&
-        d.includes('stream server frame rate → 60 fps'), 6000, m);
+        d.includes(`capture frame rate updated: display ${displayId} at 1194x834 @60Hz`), 2500, m);
+    const displayCaptureMs2 = Date.now() - t0;
     await sleep(150);
     after = readLog();
     assert(count(after, 'SecondScreen starting') === starts, 'manual low-impact OFF must stay in-process');
     assert(displayIds(after.slice(m)).length === 0, 'manual low-impact OFF must not recreate display');
     assert(!after.slice(m).includes('reconfiguring ('), 'manual low-impact OFF must not log reconfiguring');
     assert((await health()) === 'ok 1194x834@2', 'health unchanged after low-impact OFF');
-    results.steps.push({ step: 'runtime-low-impact-off', ms: w.ms, starts, displayId,
-        tail: briefLines(w.delta) });
+    results.steps.push({ step: 'runtime-low-impact-off', ms: displayCaptureMs2, immediateMs,
+        displayCaptureMs: displayCaptureMs2, starts, displayId, tail: briefLines(w.delta) });
 
     // 3) Automatic Low Power Mode -> 30 fps HEVC in-process; then thermal pressure
     //    while already capped at 30 only updates the reason without a rate change.
     fs.writeFileSync(CONDITIONS, 'lowPower\n');
     m = mark();
+    t0 = Date.now();
     process.kill(pid, 'SIGUSR2');
-    w = waitFor('Low Power auto cap -> in-process 30Hz', (d) =>
+    imm = waitFor('Low Power auto cap immediate -> 30 fps', (d) =>
         d.includes('adaptive frame rate → 30 fps (Low Power Mode)') &&
         d.includes('frame rate updated in-process: 60 → 30 fps') &&
         d.includes('low-impact cap: 30 fps (requested 60) — Low Power Mode') &&
+        d.includes('HEVC encoder frame rate updated: 1194x834 @30Hz (was 60Hz)') &&
+        d.includes('pipeline frame rate → 30 fps') &&
+        d.includes('stream server frame rate → 30 fps'), 2000, m);
+    immediateMs = Date.now() - t0;
+    w = waitFor('Low Power auto cap display+capture async @30Hz', (d) =>
         d.includes(`virtual display refresh updated: id=${displayId}`) &&
         d.includes('2388x1668 px @30Hz') &&
-        d.includes('HEVC encoder frame rate updated: 1194x834 @30Hz (was 60Hz)') &&
-        d.includes(`capture frame rate updated: display ${displayId} at 1194x834 @30Hz`), 6000, m);
+        d.includes(`capture frame rate updated: display ${displayId} at 1194x834 @30Hz`), 2500, m);
+    const displayCaptureMs3 = Date.now() - t0;
     await sleep(150);
     after = readLog();
     assert(count(after, 'SecondScreen starting') === starts, 'Low Power auto cap must stay in-process');
     assert(displayIds(after.slice(m)).length === 0, 'Low Power auto cap must not recreate display');
-    results.steps.push({ step: 'auto-low-power-on', ms: w.ms, starts, displayId,
-        tail: briefLines(w.delta) });
+    results.steps.push({ step: 'auto-low-power-on', ms: displayCaptureMs3, immediateMs,
+        displayCaptureMs: displayCaptureMs3, starts, displayId, tail: briefLines(w.delta) });
 
     fs.writeFileSync(CONDITIONS, 'thermalHot\n');
     m = mark();
@@ -164,22 +179,28 @@ try {
     // 4) Back to nominal -> 60 fps HEVC again in-process.
     fs.writeFileSync(CONDITIONS, 'nominal\n');
     m = mark();
+    t0 = Date.now();
     process.kill(pid, 'SIGUSR2');
-    w = waitFor('conditions nominal -> in-process 60Hz', (d) =>
+    imm = waitFor('conditions nominal immediate -> 60 fps', (d) =>
         d.includes('adaptive frame rate → 60 fps') &&
         d.includes('frame rate updated in-process: 30 → 60 fps') &&
         d.includes('frame rate cap cleared — restoring 60 fps') &&
+        d.includes('HEVC encoder frame rate updated: 1194x834 @60Hz (was 30Hz)') &&
+        d.includes('pipeline frame rate → 60 fps') &&
+        d.includes('stream server frame rate → 60 fps'), 2000, m);
+    immediateMs = Date.now() - t0;
+    w = waitFor('conditions nominal display+capture async @60Hz', (d) =>
         d.includes(`virtual display refresh updated: id=${displayId}`) &&
         d.includes('2388x1668 px @60Hz') &&
-        d.includes('HEVC encoder frame rate updated: 1194x834 @60Hz (was 30Hz)') &&
-        d.includes(`capture frame rate updated: display ${displayId} at 1194x834 @60Hz`), 6000, m);
+        d.includes(`capture frame rate updated: display ${displayId} at 1194x834 @60Hz`), 2500, m);
+    const displayCaptureMs4 = Date.now() - t0;
     await sleep(150);
     after = readLog();
     assert(count(after, 'SecondScreen starting') === starts, 'nominal restore must stay in-process');
     assert(displayIds(after.slice(m)).length === 0, 'nominal restore must not recreate display');
     assert((await health()) === 'ok 1194x834@2', 'health unchanged after nominal restore');
-    results.steps.push({ step: 'auto-nominal-restored', ms: w.ms, starts, displayId,
-        tail: briefLines(w.delta) });
+    results.steps.push({ step: 'auto-nominal-restored', ms: displayCaptureMs4, immediateMs,
+        displayCaptureMs: displayCaptureMs4, starts, displayId, tail: briefLines(w.delta) });
 
     // 5) Real HEVC -> H.264 fallback: headless Edge page with ?nohevc=1 rejects the
     //    HEVC init, sends {"type":"fallback"}, host re-execs with H.264 (codec change
@@ -240,5 +261,7 @@ try {
 }
 fs.writeFileSync(jsonOut, JSON.stringify(results, null, 2));
 console.log(JSON.stringify({ ok: results.ok, error: results.error, pid: results.pid, pidAlive: results.pidAlive,
-    finalHealth: results.finalHealth, finalStarts: results.finalStarts, steps: results.steps.map((s) => ({ step: s.step, ms: s.ms, starts: s.starts })) }, null, 2));
+    finalHealth: results.finalHealth, finalStarts: results.finalStarts,
+    steps: results.steps.map((s) => ({ step: s.step, ms: s.ms, immediateMs: s.immediateMs,
+        displayCaptureMs: s.displayCaptureMs, starts: s.starts })) }, null, 2));
 process.exit(results.ok ? 0 : 1);

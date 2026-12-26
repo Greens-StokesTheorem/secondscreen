@@ -53,9 +53,11 @@ final class StreamHub {
 
     private static let maxInFlight = 3
 
-    // `config.fps` is mutable (updated in place on a same-geometry rate change) so
-    // `hello` reports the current effective rate without restarting.
-    private var config: Config
+    // `hello` fps is updated immediately from main on an in-place rate change; the
+    // lock avoids waiting on the server queue while frames/messages are in flight.
+    private let config: Config
+    private let rateLock = NSLock()
+    private var currentFPS: Int
     private let queue = DispatchQueue(label: "com.autumn.secondscreen.server", qos: .userInitiated)
     private let httpPort: UInt16
     private let wsPort: UInt16
@@ -74,6 +76,8 @@ final class StreamHub {
     private var cachedInit: Data?
     /// Primed anchor frames: keyframe + P-frame + cloned P-frames (~0.3 s buffer).
     private var cachedFrames: [Data]?
+    /// Effective fps the cached warm anchor was encoded at (nil when no cache).
+    private var cachedFPS: Int?
 
     private let countLock = NSLock()
     private var activeCount = 0
@@ -93,6 +97,7 @@ final class StreamHub {
 
     init(config: Config, page: Data) {
         self.config = config
+        self.currentFPS = config.fps
         self.httpPort = config.httpPort
         self.wsPort = config.wsPort
         self.accessCode = config.accessCode
@@ -106,19 +111,27 @@ final class StreamHub {
         return activeCount
     }
 
-    /// Updates the effective frame rate reported to joining browsers. Keeps all
-    /// active connections, their init segment and live timeline untouched; only the
-    /// old-rate warm anchor cache is dropped so new/passive joins cannot receive a
-    /// stale burst with the previous frame duration.
+    private func snapshotFPS() -> Int {
+        rateLock.lock()
+        defer { rateLock.unlock() }
+        return currentFPS
+    }
+
+    /// Updates the effective frame rate reported to joining browsers immediately
+    /// (without blocking the caller on the server queue). Active connections, their
+    /// init segment and live timeline are untouched; old-rate warm cache entries are
+    /// rejected by their recorded fps and dropped asynchronously.
     func updateFPS(_ fps: Int) {
         let clamped = max(1, fps)
+        rateLock.lock()
+        let changed = currentFPS != clamped
+        if changed { currentFPS = clamped }
+        rateLock.unlock()
+        guard changed else { return }
+        let active = activeClientCount()
+        Log.shared.info("stream server frame rate → \(clamped) fps (hello updated; \(active) active viewer(s) unchanged)")
         queue.async { [weak self] in
-            guard let self else { return }
-            guard self.config.fps != clamped else { return }
-            self.config.fps = clamped
-            self.invalidateCacheLocked(reason: "frame rate → \(clamped) fps")
-            let active = self.clients.values.filter { $0.active && !$0.removed }.count
-            Log.shared.info("stream server frame rate → \(clamped) fps (hello updated; \(active) active viewer(s) unchanged)")
+            self?.invalidateCacheLocked(reason: "frame rate → \(clamped) fps")
         }
     }
 
@@ -135,9 +148,24 @@ final class StreamHub {
         let hadCache = cachedInit != nil || cachedFrames != nil
         cachedInit = nil
         cachedFrames = nil
+        cachedFPS = nil
         if hadCache {
             Log.shared.info("cached warm anchor cleared (\(reason))")
         }
+    }
+
+    /// Returns the cached warm anchor only if it was encoded at the current
+    /// effective fps; stale entries (before async invalidation runs) are cleared
+    /// and never served to passive/new clients.
+    private func validCachedAnchor() -> (initPacket: Data, frames: [Data])? {
+        guard let cInit = cachedInit, let cFrames = cachedFrames else { return nil }
+        guard cachedFPS == snapshotFPS() else {
+            cachedInit = nil
+            cachedFrames = nil
+            cachedFPS = nil
+            return nil
+        }
+        return (cInit, cFrames)
     }
 
     // MARK: - Lifecycle
@@ -177,6 +205,7 @@ final class StreamHub {
             clients.removeAll()
             cachedInit = nil
             cachedFrames = nil
+            cachedFPS = nil
             initPacket = nil
             updateActiveCount(0, forceNotify: true)
         }
@@ -322,6 +351,7 @@ final class StreamHub {
             // The next idle anchor will refresh the cache; never serve the old one.
             cachedInit = nil
             cachedFrames = nil
+            cachedFPS = nil
         }
         Log.shared.info("client left \(client.address) — \(newCount) active")
         updateActiveCount(newCount)
@@ -385,7 +415,7 @@ final class StreamHub {
                 "name": config.displayName,
                 "width": config.streamPixelWidth,
                 "height": config.streamPixelHeight,
-                "fps": config.fps,
+                "fps": snapshotFPS(),
                 "accessCodeRequired": accessCode != nil,
                 "codec": config.effectiveVideoCodec.rawValue,
                 "autoCodec": config.codecMode == .auto,
@@ -402,10 +432,11 @@ final class StreamHub {
             if passive {
                 // Prewarm only: deliver the current warm anchor (if any), never count
                 // as a viewer and never start live encoding.
-                if let cInit = cachedInit, let cFrames = cachedFrames {
-                    sendCachedStart(init: cInit, frames: cFrames, to: client)
+                let cached = validCachedAnchor()
+                if let c = cached {
+                    sendCachedStart(init: c.initPacket, frames: c.frames, to: client)
                 }
-                Log.shared.info("client prewarming \(client.address) \(client.viewport)\(cachedInit != nil ? " (cache sent)" : "")")
+                Log.shared.info("client prewarming \(client.address) \(client.viewport)\(cached != nil ? " (cache sent)" : "")")
                 return
             }
             Log.shared.info("client joining \(client.address) \(client.viewport)")
@@ -487,9 +518,9 @@ final class StreamHub {
 
         if activeBefore == 0 {
             // First viewer: the pipeline is idle and its cached anchor is valid.
-            if let cInit = cachedInit, let cFrames = cachedFrames {
+            if let cached = validCachedAnchor() {
                 if !client.started {
-                    sendCachedStart(init: cInit, frames: cFrames, to: client)
+                    sendCachedStart(init: cached.initPacket, frames: cached.frames, to: client)
                 }
                 client.needsKey = false
             } else {
@@ -537,11 +568,12 @@ final class StreamHub {
     }
 
     /// A fresh warm anchor (init + primed key/P frame burst starting at decode time 0).
-    func handleCache(initPacket: Data, frames: [Data]) {
+    func handleCache(initPacket: Data, frames: [Data], fps: Int) {
         queue.async { [weak self] in
             guard let self else { return }
             self.cachedInit = initPacket
             self.cachedFrames = frames
+            self.cachedFPS = fps
             var delivered = 0
             for client in self.clients.values where client.authenticated && !client.removed {
                 // Passive preloaders get the new anchor too, and an active viewer that

@@ -1,0 +1,100 @@
+{
+  "binary": ".build/release/SecondScreen",
+  "startedAt": "2026-12-26T22:46:29.797Z",
+  "steps": [
+    {
+      "step": "initial-60hz-0.5-stream",
+      "ms": 2992,
+      "starts": 1,
+      "displayId": "301",
+      "health": "ok 1194x834@2"
+    },
+    {
+      "step": "inprocess-low-impact-on",
+      "ms": 129,
+      "immediateMs": 7,
+      "helloMs": 8,
+      "displayCaptureMs": 129,
+      "starts": 1,
+      "displayId": "301",
+      "viewerFrames": 24
+    },
+    {
+      "step": "inprocess-low-impact-off",
+      "ms": 296,
+      "immediateMs": 8,
+      "helloMs": 9,
+      "displayCaptureMs": 296,
+      "starts": 1,
+      "displayId": "301",
+      "viewerFrames": 27
+    },
+    {
+      "step": "inprocess-auto-low-power-on",
+      "ms": 211,
+      "immediateMs": 30,
+      "helloMs": 41,
+      "displayCaptureMs": 211,
+      "starts": 1,
+      "displayId": "301"
+    },
+    {
+      "step": "auto-thermal-while-capped-no-restart",
+      "ms": 8
+    },
+    {
+      "step": "inprocess-auto-nominal-restored",
+      "ms": 279,
+      "immediateMs": 62,
+      "helloMs": 70,
+      "displayCaptureMs": 279,
+      "starts": 1,
+      "displayId": "301"
+    },
+    {
+      "step": "rapid-toggle-60-30-60-convergence",
+      "ms": 248,
+      "immediateMs": 38,
+      "immediateOffMs": 24,
+      "helloMs": 33,
+      "convergeMs": 248,
+      "displayRefreshes": 1,
+      "captureUpdates": 2,
+      "starts": 1,
+      "displayId": "301"
+    },
+    {
+      "step": "inprocess-active-viewer-frames",
+      "starts": 1,
+      "displayId": "301",
+      "framesBefore": 18,
+      "framesAfter": 31
+    },
+    {
+      "step": "geometry-initial-1176x882-60hz",
+      "ms": 780,
+      "starts": 1,
+      "displayId": "302"
+    },
+    {
+      "step": "geometry-expanding-low-impact-on-restart",
+      "ms": 1303,
+      "starts": 2,
+      "displayIdBefore": "302",
+      "displayIdAfter": "303"
+    },
+    {
+      "step": "geometry-shrinking-low-impact-off-restart",
+      "ms": 1453,
+      "starts": 3,
+      "displayId": "304"
+    }
+  ],
+  "pid": 74055,
+  "health": "ok 1194x834@2",
+  "displayId": "301",
+  "finalHealth": "ok 1176x882@2",
+  "finalStarts": 3,
+  "pidAlive": true,
+  "ok": true
+}

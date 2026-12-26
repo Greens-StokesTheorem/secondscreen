@@ -50,8 +50,9 @@ final class StreamPipeline {
 
     // Callbacks (all invoked on `queue`).
     var onInit: ((Data) -> Void)?
-    /// Init packet + the ordered frame packets of a primed warm anchor (key + P + cloned P frames).
-    var onCache: ((Data, [Data]) -> Void)?
+    /// Init packet + the ordered frame packets of a primed warm anchor (key + P + cloned P frames)
+    /// and the effective fps they were encoded at.
+    var onCache: ((Data, [Data], Int) -> Void)?
     var onFrame: ((Data, Bool) -> Void)?
     /// Warm anchor cache was dropped (e.g. frame-rate change); StreamHub should not
     /// serve the old cached init/burst to new or passive clients.
@@ -241,11 +242,14 @@ final class StreamPipeline {
     /// Applies a same-geometry effective fps change in place. Updates live pacing,
     /// encoder/muxer rates, drops any old-rate cached/in-flight warm anchor (so burst
     /// durations never mix), and rebuilds the idle anchor at the new rate.
+    /// Runs synchronously on `queue` (all work is non-blocking) so main-thread callers
+    /// see pacing/muxer/encoder/log changes immediately instead of waiting on queue
+    /// scheduling; encodeQueue invalidation/update remains async on its own serial queue.
     func updateFrameRate(_ newFPS: Int) {
         let target = max(1, newFPS)
-        queue.async { [weak self] in
-            guard let self, !self.stopped else { return }
-            guard self.fps != target else { return }
+        queue.sync {
+            guard !stopped else { return }
+            guard fps != target else { return }
             let oldFPS = self.fps
             self.fps = target
             self.minInterval = 1.0 / Double(target)
@@ -545,7 +549,7 @@ final class StreamPipeline {
 
         warmCacheValid = true
         warmFailures = 0
-        onCache?(newInit, frames)
+        onCache?(newInit, frames, fps)
 
         if clientCount > 0 {
             // A browser joined while the anchor was being encoded; start live now.

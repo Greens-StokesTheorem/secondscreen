@@ -59,7 +59,9 @@ let pipeline = StreamPipeline(config: config)
 let uiRelay = UIRelay()
 
 pipeline.onInit = { packet in hub.handleInit(packet) }
-pipeline.onCache = { initPacket, frames in hub.handleCache(initPacket: initPacket, frames: frames) }
+pipeline.onCache = { initPacket, frames, fps in
+    hub.handleCache(initPacket: initPacket, frames: frames, fps: fps)
+}
 pipeline.onFrame = { packet, isKey in hub.handleFrame(packet, isKey: isKey) }
 pipeline.onCacheInvalidated = { hub.invalidateCache(reason: "frame rate change") }
 hub.onKeyframeRequest = { pipeline.requestKeyframe() }
@@ -95,6 +97,10 @@ capture.onFrame = { pixelBuffer in pipeline.submit(pixelBuffer) }
 capture.onStop = { error in
     if let error { Log.shared.warn("capture ended: \(error.localizedDescription)") }
 }
+// Background coalescing sync for capture-stream + virtual-display rate updates.
+// Main-thread in-process toggles only update config/pipeline/hub/menu immediately
+// and hand the slower CG/SCStream work to this worker.
+let rateSync = FrameRateSync(capture: capture, display: display)
 
 // Capture needs Screen Recording permission. Keep retrying quietly so the app starts
 // streaming as soon as the user grants it (and across a display restart or wake).
@@ -152,6 +158,7 @@ Log.shared.info("Log file: \(Log.path) — press Ctrl-C to quit")
 // Graceful shutdown: releases the virtual display and ports promptly.
 let shutdown: () -> Void = {
     Log.shared.info("shutting down…")
+    rateSync.stop()
     captureTask.cancel()
     hub.stop()
     pipeline.stop()
@@ -197,6 +204,7 @@ var restartInProgress = false
 let restartProcess: (Config, String) -> Void = { newConfig, reason in
     guard !restartInProgress else { return }
     restartInProgress = true
+    rateSync.stop()
     Log.shared.info("reconfiguring (\(reason)) → \(newConfig.pointWidth)x\(newConfig.pointHeight) pt " +
                     "@\(newConfig.scale)x, \(newConfig.fps) fps…")
     captureTask.cancel()
@@ -230,8 +238,6 @@ geometryCoordinator.onRestart = { geometry, request in
 // MARK: - In-process same-geometry frame-rate changes
 
 var menuBarController: MenuBarController?
-var captureRateUpdateInFlight = false
-var pendingCaptureFPS: Int?
 
 func makeMenuSummary(_ cfg: Config) -> String {
     let streamNote = cfg.streamScale < 1 ? " · stream \(String(format: "%.2g", cfg.streamScale))×" : ""
@@ -256,9 +262,10 @@ func canApplyFpsInProcess(from old: Config, to new: Config) -> Bool {
         new.streamBitrate == old.streamBitrate
 }
 
-/// Applies a same-geometry fps change in place: display refresh, encoder/muxer/
-/// pipeline pacing, capture stream interval, server hello fps and menu summary.
-/// Falls back to the clean re-exec path if the display refresh is rejected.
+/// Applies a same-geometry fps change in place: config, pipeline pacing, server
+/// hello/menu update immediately on main (<50 ms target); capture stream interval
+/// and virtual-display refresh are scheduled asynchronously/serialized off-main so
+/// blocking CGVirtualDisplay.applySettings never delays the user-facing switch.
 func applyInProcessFpsChange(to newConfig: Config, reason: String) {
     guard !restartInProgress else { return }
     let oldFPS = config.fps
@@ -269,17 +276,7 @@ func applyInProcessFpsChange(to newConfig: Config, reason: String) {
         return
     }
 
-    // Synchronous on the main thread. If CoreGraphics rejects the in-place refresh
-    // update, fall back to the existing clean re-exec path before mutating anything
-    // else so there is no double update or race.
-    guard display.setRefreshRate(newFPS) else {
-        Log.shared.warn("in-place refresh update failed — falling back to restart for \(newFPS) fps")
-        config = newConfig
-        updateMenuSummary()
-        restartProcess(newConfig, "\(reason) (in-place refresh failed)")
-        return
-    }
-
+    // Immediate path: no blocking CoreGraphics/ScreenCaptureKit calls here.
     config = newConfig
     if let capReason = newConfig.fpsCapReason {
         Log.shared.info("low-impact cap: \(newConfig.fps) fps (requested \(newConfig.requestedFps)) — \(capReason)")
@@ -293,42 +290,9 @@ func applyInProcessFpsChange(to newConfig: Config, reason: String) {
     hub.updateFPS(newFPS)
     updateMenuSummary()
 
-    // Serialize/coalesce capture stream configuration updates on the main queue:
-    // if a newer rate supersedes an in-flight update, loop to the latest target so
-    // the final capture interval matches the current config.
-    pendingCaptureFPS = newFPS
-    pumpCaptureRateUpdates()
-}
-
-func pumpCaptureRateUpdates() {
-    guard !restartInProgress else { return }
-    guard !captureRateUpdateInFlight, let target = pendingCaptureFPS else { return }
-    pendingCaptureFPS = nil
-    captureRateUpdateInFlight = true
-    Task.detached(priority: .userInitiated) {
-        do {
-            try await capture.updateFrameRate(target)
-            DispatchQueue.main.async {
-                captureRateUpdateInFlight = false
-                pumpCaptureRateUpdates()
-            }
-        } catch {
-            Log.shared.warn("capture frame rate update to \(target) fps failed: \(error.localizedDescription)")
-            DispatchQueue.main.async {
-                captureRateUpdateInFlight = false
-                guard !restartInProgress else { return }
-                if pendingCaptureFPS != nil {
-                    pumpCaptureRateUpdates()
-                } else if config.fps == target {
-                    Log.shared.warn("falling back to restart to apply \(target) fps after capture update failure")
-                    restartProcess(config, "capture frame rate update failed")
-                } else {
-                    pendingCaptureFPS = config.fps
-                    pumpCaptureRateUpdates()
-                }
-            }
-        }
-    }
+    // Background path: update SCStream config first, then re-apply display refresh.
+    // Coalesced so rapid toggles converge to the latest requested fps.
+    rateSync.request(newFPS)
 }
 
 // Manual low-impact mode from the menu bar: re-resolve effective fps; apply in

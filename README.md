@@ -200,11 +200,15 @@ compositing, so SecondScreen can cap the stream at 30 fps:
   **critical**, the effective fps becomes `min(--fps, 30)` (default on; disable with
   `--no-auto-low-impact`). Low Power Mode and thermal-state changes are observed at
   runtime: when the sanitized geometry stays the same, the host applies the new rate
-  **in place** (virtual display refresh, ScreenCaptureKit stream interval, encoder/muxer
-  timeline, live pacing, server `hello` fps and menu summary) with the same PID/display
-  ID and no client reconnect. Only when the rate change alters the sanitized geometry
-  (e.g. 1366×1024 @2 expands at 30 fps) does it cleanly re-exec (same PID, ~0.5 s
-  client reconnect).
+  **in place** (encoder/muxer timeline, pipeline pacing, server `hello` fps and menu
+  summary update immediately on main in a few ms–tens of ms; ScreenCaptureKit stream
+  interval then virtual-display refresh complete asynchronously off-main in ~0.1–0.4 s)
+  with the same PID/display ID and no client reconnect. The display refresh is polling-
+  verified in the background; if CoreGraphics still rejects/mismatches it, the stream
+  fps change stays in-process and logs a warning rather than reconnecting clients. Only
+  when the rate change alters the sanitized geometry (e.g. 1366×1024 @2 expands at
+  30 fps) does it cleanly re-exec (same PID, ~0.5 s client reconnect). See
+  `bench/RESULTS.md` for the measured before/after.
 - **Manual:** menu-bar icon → **Low-impact mode (30 fps max)**, or launch with
   `--low-impact` (`--no-low-impact` turns the manual toggle off). Manual mode works
   even when automatic capping is disabled and is preserved across auto-fit/restarts.
@@ -651,17 +655,22 @@ Test tooling lives in `bench/` (`bench/RESULTS.md` documents commands):
   error path (`bench/results/v2-codec-fallback.json`).
 - `bench/runtime-toggle-test.mjs` — controlled single-display live test for runtime
   low-impact toggling, automatic Low Power Mode/thermal handling (in-process at same
-  geometry) and live HEVC→H.264 fallback (`bench/results/v1.3.2-runtime-live.json`).
+  geometry) and live HEVC→H.264 fallback (`bench/results/10wh-inprocess-fps-runtime.json`).
   Uses test-only env hooks (`SECONDSCREEN_TEST_HOOKS=1` for SIGUSR1 toggle/SIGUSR2
   condition refresh and `SECONDSCREEN_TEST_CONDITIONS_FILE` to supply
   nominal/lowPower/thermal conditions) and `?nohevc=1`; refuses to run if another
   SecondScreen instance is active.
 - `bench/inprocess-fps-test.mjs` — controlled live test asserting same-geometry
   low-impact/Low Power toggles apply in-process (no new `SecondScreen starting`, display
-  ID unchanged, effective 30/60Hz refresh + encoder/capture/pipeline/server rate logs,
-  active WebSocket viewer stays connected and receives frames, passive join `hello`
-  reports the new fps) while a geometry-expanding 1366×1024@2 toggle still cleanly
-  re-execs.
+  ID unchanged, immediate encoder/pipeline/server/`hello` path <100 ms, async capture +
+  display refresh completion at 30/60Hz, active WebSocket viewer stays connected and
+  receives frames, rapid 60→30→60 convergence, passive join `hello` reports the new fps)
+  while a geometry-expanding 1366×1024@2 toggle still cleanly re-execs
+  (`bench/results/10wh-inprocess-fps-after.json`).
+- `bench/fps-continuity-browser.mjs` — headless Edge/CDP active-viewer continuity test
+  across 60→30→60 toggles during cursor motion, CDP 1.5 Mb/s + 120 ms slow network, and
+  6× CPU throttling, asserting zero re-execs/WebSocket reconnects/page errors and
+  advancing frames/currentTime (`bench/results/10wh-inprocess-fps-continuity.json`).
 - `bench/launch-bench.mjs` — spawns a binary on test ports 18787/18788 and records
   external wall time + log milestones for launch.
 - `bench/ws-bench.mjs` — measures WebSocket handshake and join→init/keyframe latency.
@@ -764,6 +773,7 @@ Sources/SecondScreen/
   VideoCodec.swift              CodecMode / VideoCodec enums (H.264, HEVC, auto)
   Config.swift                  CLI parsing, sanitizer, adaptive fps, stream scaling, codec
   AccessCodeStore.swift         saves/reuses the default access code across launches
+  FrameRateSync.swift           coalesced background SCStream + display refresh sync
   GeometryCoordinator.swift     dedupes geometry reports, sanitizes with current fps, triggers re-exec
   Log.swift                     stdout + /tmp/secondscreen.log
   VirtualDisplay.swift          creation, HiDPI/mode check, un-mirroring, arrangement, refresh update
