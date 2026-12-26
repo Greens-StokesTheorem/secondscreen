@@ -17,7 +17,7 @@ final class VideoEncoder {
     private let callbackQueue: DispatchQueue
     private let width: Int
     private let height: Int
-    private let fps: Int
+    private(set) var fps: Int
     let codec: VideoCodec
     private var session: VTCompressionSession?
     private var lastConfig: Data?
@@ -179,6 +179,44 @@ final class VideoEncoder {
                 Log.shared.error("VTCompressionSessionEncodeFrame rejected (status \(status))")
             }
             callbackQueue.async { [weak self] in self?.onDropped?(token, forceKey) }
+        }
+    }
+
+    /// Changes the encoder frame rate in place. Must run serialized with `encode`
+    /// (StreamPipeline enqueues it on its encodeQueue), so frames in flight and later
+    /// frames share a consistent PTS clock. Rescales `frameIndex` so the next frame's
+    /// presentation time continues from the current media time without a jump.
+    func updateFrameRate(_ newFPS: Int) {
+        let target = max(1, newFPS)
+        guard target != fps else { return }
+        let oldFPS = fps
+        let oldFrameIndex = frameIndex
+        var rescaled = Int64((Double(oldFrameIndex) * Double(target) / Double(oldFPS)).rounded())
+        if oldFrameIndex > 0 {
+            // Keep the next PTS strictly after the last emitted frame's media time.
+            let lastTime = Double(oldFrameIndex - 1) / Double(oldFPS)
+            while Double(rescaled) / Double(target) <= lastTime { rescaled += 1 }
+        }
+        rescaled = max(0, rescaled)
+        fps = target
+        frameIndex = rescaled
+
+        guard let session else {
+            Log.shared.info("\(codec.displayName) encoder frame rate updated: \(width)x\(height) @\(target)Hz (session inactive)")
+            return
+        }
+        var rejected: [String] = []
+        func set(_ key: CFString, _ value: CFTypeRef) {
+            let status = VTSessionSetProperty(session, key: key, value: value)
+            if status != noErr { rejected.append("\(key)=\(status)") }
+        }
+        set(kVTCompressionPropertyKey_ExpectedFrameRate, NSNumber(value: target))
+        // Same 2 s keyframe cadence as the initial session setup.
+        set(kVTCompressionPropertyKey_MaxKeyFrameInterval, NSNumber(value: target * 2))
+        set(kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, NSNumber(value: 2))
+        Log.shared.info("\(codec.displayName) encoder frame rate updated: \(width)x\(height) @\(target)Hz (was \(oldFPS)Hz)")
+        if !rejected.isEmpty {
+            Log.shared.warn("encoder frame rate properties rejected: \(rejected.joined(separator: ", "))")
         }
     }
 

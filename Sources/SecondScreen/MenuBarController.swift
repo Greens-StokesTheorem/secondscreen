@@ -13,10 +13,11 @@ final class MenuBarController: NSObject {
     private let statusItem: NSStatusItem
     private let links: [Link]
     private let accessCode: String?
-    private let lowImpact: Bool
+    private var lowImpact: Bool
     private let onLowImpactChanged: ((Bool) -> Void)?
     private let onQuit: () -> Void
     private var clientStatusItem: NSMenuItem!
+    private var summaryItem: NSMenuItem?
     private var lowImpactItem: NSMenuItem?
 
     init(displayName: String, summary: String, accessCode: String?, links: [Link],
@@ -55,6 +56,7 @@ final class MenuBarController: NSObject {
         let info = NSMenuItem(title: summary, action: nil, keyEquivalent: "")
         info.isEnabled = false
         menu.addItem(info)
+        summaryItem = info
 
         let codeItem = NSMenuItem(title: accessCode.map { "Access code: \($0)" } ?? "Access code: disabled",
                                   action: nil, keyEquivalent: "")
@@ -108,6 +110,19 @@ final class MenuBarController: NSObject {
         menu.addItem(quitItem)
 
         statusItem.menu = menu
+    }
+
+    /// Refreshes the summary line and low-impact checkmark after an in-process
+    /// configuration change (effective fps / mode toggle).
+    func updateSummary(_ summary: String, lowImpact: Bool? = nil) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.summaryItem?.title = summary
+            if let lowImpact {
+                self.lowImpact = lowImpact
+                self.lowImpactItem?.state = lowImpact ? .on : .off
+            }
+        }
     }
 
     func setClientCount(_ count: Int) {

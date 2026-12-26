@@ -430,6 +430,53 @@ invokes the low-impact toggle handler, SIGUSR2 the condition-change handler),
 active and no SecondScreen/test/Edge processes were left. Real iPad HEVC playback
 remains the only unverified target because it needs the physical tablet.
 
+## In-process same-geometry fps updates (v1.3.2 / 10wh-inprocess-fps)
+
+**Baseline (v1.3.1, `bench/results/v1.3.1-runtime-live.json`):** every effective fps
+change at the same `1194×834@2` geometry re-executed the whole process. Manual
+low-impact ON took **929 ms**, OFF **1000 ms**, Low Power ON **877 ms**, nominal
+restore **1014 ms**; each transition created a new virtual display ID (197→198→199→200)
+and disconnected/reconnected the browser (6 log starts / 5 reconfigurations in the
+session).
+
+**After (`bench/results/10wh-inprocess-fps-after.json`,
+`10wh-inprocess-fps-runtime.json`):** same-geometry transitions stay in one process/
+display ID with zero client reconnect. Main-thread state/logs (`frame rate updated
+in-process`, pipeline pacing/muxer, server `hello`, menu, encoder update queued on the
+encode queue) update immediately; a coalesced background worker updates the
+ScreenCaptureKit stream interval first and then re-applies the virtual-display refresh
+off-main (with up to 2 s display-mode polling). Display refresh never blocks main and
+never triggers re-exec on failure.
+
+| Same-geometry transition | v1.3.1 re-exec baseline (signal→new stream) | v1.3.2 immediate stream path (signal→logs / `hello`) | v1.3.2 async capture+display completion |
+|---|---:|---:|---:|
+| Manual low-impact ON (60→30) | 929 ms, new display id | **7 ms** / 8 ms (`runtime-toggle`: 15 ms) | **129 ms** (capture log 31 ms, display apply 99 ms); `runtime-toggle`: 305 ms |
+| Manual low-impact OFF (30→60) | 1000 ms, new display id | **8 ms** / 9 ms (`runtime-toggle`: 7 ms) | **296 ms** (capture log 41 ms, display apply 247 ms); `runtime-toggle`: 365 ms |
+| Low Power Mode ON (60→30) | 877 ms, new display id | **30 ms** / 41 ms (`runtime-toggle`: 89 ms) | **211 ms** (capture log 54 ms, display apply 148 ms); `runtime-toggle`: 371 ms |
+| Thermal reason change while capped | 51 ms, no restart | **8 ms**, reason-only (no rate/display change) | — |
+| Nominal restored (30→60) | 1014 ms, new display id | **62 ms** / 70 ms (`runtime-toggle`: 15 ms) | **279 ms** (capture log 48 ms, display apply 213 ms); `runtime-toggle`: 126 ms |
+| Rapid 60→30→60 toggle | not supported in place (2 re-execs) | **38 ms** then **24 ms** / `hello` 33 ms | **248 ms** to settled 60Hz: only 1 coalesced display refresh (@60Hz), 2 capture updates (30 then 60) |
+| Geometry change: 1366×1024@2 low-impact ON/OFF | re-exec expected | immediate handler then re-exec **1303 / 1453 ms** | starts 1→2→3, display ids 302→303→304, 1176×882@60 ↔ 1366×1024@30; final health `ok 1176x882@2` |
+
+Notes: `inprocess-fps-test.mjs` measures from `kill()` to the complete marker set
+(5 ms polling); log timestamps show the main handler/pipeline/`hello` lines landing in
+the same millisecond or ~1–2 ms later, with the encoder update queued within ~2–48 ms
+under the current machine load (load average ~5). The slower ~100–320 ms portion is
+`CGVirtualDisplay.applySettings` itself, moved off main and verified by polling
+`CGDisplayCopyDisplayMode`; capture `SCStream.updateConfiguration` is serialized before
+it and completes in ~30–60 ms. `runtime-toggle-test.mjs` still covers HEVC→H.264
+fallback: finalStarts 2 (codec change still re-execs once), final health
+`ok 1194x834@2`, all same-geometry steps stay at starts=1.
+
+**Active viewer browser continuity + slow network + old device**
+(`bench/results/10wh-inprocess-fps-continuity.json`, copied test
+`bench/fps-continuity-browser.mjs`): one headless Edge H.264 `1194×834` viewer stayed
+playing across 6 toggles (motion 60↔30, CDP 1.5 Mb/s + 120 ms RTT, 6× CPU throttling):
+`updateMs` 140/165, 131/231, 102/161 ms (script waits for both immediate and async
+logs); every toggle had frames + currentTime advancing, `wsCreated=1`, `wsClosed=0`,
+`clientLeftLines=0`, `reexecs=0`, zero page errors, final starts 1, one display id
+(307), pid alive. `readyState` stayed 2–4 and never paused; buffered time grew.
+
 ## Verification checks run after the changes
 
 - `swift scripts/validate.swift` on a recorded live capture: AVFoundation reports
@@ -504,7 +551,9 @@ node bench/legacy-client-test.mjs
 node bench/code-entry-test.mjs bench/results/v2-code-entry.json
 node bench/geometry-report-test.mjs bench/results/v2-geometry-report.json
 node bench/codec-fallback-test.mjs bench/results/v2-codec-fallback.json
-node bench/runtime-toggle-test.mjs .build/release/SecondScreen bench/results/v1.3.1-runtime-live.json
+node bench/runtime-toggle-test.mjs .build/release/SecondScreen bench/results/10wh-inprocess-fps-runtime.json
+node bench/inprocess-fps-test.mjs .build/release/SecondScreen bench/results/10wh-inprocess-fps-after.json
+node bench/fps-continuity-browser.mjs .build/release/SecondScreen bench/results/10wh-inprocess-fps-continuity.json
 swiftc -parse-as-library -O Sources/SecondScreen/VideoCodec.swift Sources/SecondScreen/VideoEncoder.swift Sources/SecondScreen/FMP4Muxer.swift Sources/SecondScreen/Log.swift bench/codec-bench.swift -o /tmp/codec-bench && /tmp/codec-bench --json bench/results/codec-bench.json
 
 # 8. Dynamic auto-fit / --no-auto-size (test host on 18787/18788; creates virtual displays)

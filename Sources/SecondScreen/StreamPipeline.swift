@@ -64,14 +64,24 @@ final class StreamPipeline {
 
     // Callbacks (all invoked on `queue`).
     var onInit: ((Data) -> Void)?
-    /// Init packet + the ordered frame packets of a primed warm anchor (key + P + cloned P frames).
-    var onCache: ((Data, [Data]) -> Void)?
+    /// Init packet + the ordered frame packets of a primed warm anchor (key + P + cloned P frames)
+    /// and the effective fps they were encoded at.
+    var onCache: ((Data, [Data], Int) -> Void)?
     var onFrame: ((Data, Bool) -> Void)?
+    /// Warm anchor cache was dropped (e.g. frame-rate change); StreamHub should not
+    /// serve the old cached init/burst to new or passive clients.
+    var onCacheInvalidated: (() -> Void)?
 
     // Encoder lifecycle.
     private var encoder: VideoEncoder?
     private var lastAvcC: Data?
     private var initPacket: Data?
+    /// Current effective frame rate; mutable for in-process low-impact toggles.
+    private var fps: Int
+    private var minInterval: TimeInterval
+    /// Bumped on every rate change so in-flight warm-anchor outputs from the previous
+    /// rate are discarded instead of being mixed into the new anchor.
+    private var rateGeneration = 0
 
     // Input / clients.
     private var stopped = false
@@ -88,7 +98,7 @@ final class StreamPipeline {
     /// Anchor length: ~0.25 s of frames so browsers' MSE startup buffer requirements
     /// are met immediately (Chromium needs ≈0.2 s buffered before presenting).
     private var warmTargetFrames: Int {
-        max(4, Int(ceil(0.25 * Double(config.fps))))
+        max(4, Int(ceil(0.25 * Double(fps))))
     }
 
     // Live streaming state.
@@ -112,9 +122,13 @@ final class StreamPipeline {
     private var liveGeneration = 0
 
     // Token ordering.
+    private struct TokenInfo {
+        let mode: EncodeMode
+        let generation: Int
+    }
     private var nextEncodeToken = 0
     private var nextOutputToken = 0
-    private var tokenModes: [Int: EncodeMode] = [:]
+    private var tokenStates: [Int: TokenInfo] = [:]
     private var liveTokens: [Int: LiveTokenInfo] = [:]
     private var outputBuffer: [Int: Output] = [:]
 
@@ -128,7 +142,6 @@ final class StreamPipeline {
     private var statBytes = 0
     private var statDroppedBaseline = 0
 
-    private let minInterval: TimeInterval
     /// With no screen changes, send a tiny P-frame heartbeat once every 5 s. Text
     /// keepalives keep the browser watchdog happy in between, so a static screen
     /// costs almost no encode/decode CPU or bandwidth.
@@ -137,9 +150,10 @@ final class StreamPipeline {
 
     init(config: Config) {
         self.config = config
+        self.fps = config.fps
+        self.minInterval = 1.0 / Double(max(config.fps, 1))
         self.muxer = FMP4Muxer(width: config.streamPixelWidth, height: config.streamPixelHeight,
                                fps: config.fps, codec: config.effectiveVideoCodec)
-        self.minInterval = 1.0 / Double(max(config.fps, 1))
     }
 
     deinit { stop() }
@@ -171,6 +185,10 @@ final class StreamPipeline {
                 self.queue.async {
                     guard !self.stopped else { created.invalidate(); return }
                     self.encoder = created
+                    // Serialize the current pipeline rate with any in-process rate
+                    // change that arrived while the session was being created.
+                    let target = self.fps
+                    self.encodeQueue.async { created.updateFrameRate(target) }
                     self.evaluate()
                 }
             } catch {
@@ -251,6 +269,57 @@ final class StreamPipeline {
         }
     }
 
+    /// Applies a same-geometry effective fps change in place. Updates live pacing,
+    /// encoder/muxer rates, drops any old-rate cached/in-flight warm anchor (so burst
+    /// durations never mix), and rebuilds the idle anchor at the new rate.
+    /// Runs synchronously on `queue` (all work is non-blocking) so main-thread callers
+    /// see pacing/muxer/encoder/log changes immediately instead of waiting on queue
+    /// scheduling; encodeQueue invalidation/update remains async on its own serial queue.
+    func updateFrameRate(_ newFPS: Int) {
+        let target = max(1, newFPS)
+        queue.sync {
+            guard !stopped else { return }
+            guard fps != target else { return }
+            let oldFPS = self.fps
+            self.fps = target
+            self.minInterval = 1.0 / Double(target)
+            // Subsequent fragments use the new per-sample duration while decodeTime
+            // and sequence numbers keep counting from the current timeline.
+            self.muxer.setFPS(target)
+
+            // Bump the generation so any in-flight warm-fps output is stale, then
+            // invalidate the cached anchor burst (it has old-rate durations).
+            self.rateGeneration &+= 1
+            let hadCached = self.warmCacheValid
+            self.warmCacheValid = false
+            let abortedWarm = self.warmInFlight
+            if abortedWarm {
+                self.warmInFlight = false
+                self.warmSamples.removeAll(keepingCapacity: true)
+            }
+
+            Log.shared.info("pipeline frame rate → \(target) fps (was \(oldFPS) fps)")
+            if let encoder = self.encoder {
+                self.encodeQueue.async { encoder.updateFrameRate(target) }
+            }
+
+            // Re-arm live pacing for the new interval. Faster rates may send the next
+            // dirty frame without waiting out the old (longer) interval.
+            if self.lastLiveEncode > 0 {
+                self.nextAllowedEncode = self.lastLiveEncode + self.minInterval
+            } else {
+                self.nextAllowedEncode = 0
+            }
+            self.cancelTimer()
+            if hadCached || abortedWarm {
+                Log.shared.info("warm anchor cache invalidated for \(target) fps" +
+                                (abortedWarm ? " (in-flight anchor discarded)" : ""))
+            }
+            self.onCacheInvalidated?()
+            self.evaluate()
+        }
+    }
+
     /// Next emitted frame should be a keyframe (browser joined mid-stream or fell behind).
     func requestKeyframe() {
         queue.async { [weak self] in
@@ -275,7 +344,7 @@ final class StreamPipeline {
             encoder = nil
             encodeQueue.async { enc?.invalidate() }
             lastPixelBuffer = nil
-            tokenModes.removeAll()
+            tokenStates.removeAll()
             liveTokens.removeAll()
             outputBuffer.removeAll()
             burstPending = 0
@@ -400,7 +469,7 @@ final class StreamPipeline {
     private func allocateToken(mode: EncodeMode) -> Int {
         let token = nextEncodeToken
         nextEncodeToken += 1
-        tokenModes[token] = mode
+        tokenStates[token] = TokenInfo(mode: mode, generation: rateGeneration)
         return token
     }
 
@@ -444,17 +513,24 @@ final class StreamPipeline {
         while let output = outputBuffer.removeValue(forKey: nextOutputToken) {
             let token = nextOutputToken
             nextOutputToken += 1
-            let mode = tokenModes.removeValue(forKey: token) ?? .live
-            process(token: token, mode: mode, output: output)
+            let info = tokenStates.removeValue(forKey: token) ??
+                TokenInfo(mode: .live, generation: rateGeneration)
+            process(token: token, mode: info.mode, generation: info.generation, output: output)
         }
     }
 
-    private func process(token: Int, mode: EncodeMode, output: Output) {
+    private func process(token: Int, mode: EncodeMode, generation: Int, output: Output) {
         if config.verbose {
             Log.shared.info("pipeline: output token=\(token) mode=\(mode) dropped=\(output.dropped) key=\(output.isKey) bytes=\(output.data?.count ?? 0)")
         }
         switch mode {
         case .warm:
+            guard generation == rateGeneration else {
+                if config.verbose {
+                    Log.shared.info("pipeline: discarded stale warm output token=\(token) generation=\(generation)")
+                }
+                return
+            }
             guard !output.dropped, let data = output.data else {
                 failWarm()
                 return
@@ -576,7 +652,7 @@ final class StreamPipeline {
 
         warmCacheValid = true
         warmFailures = 0
-        onCache?(newInit, frames)
+        onCache?(newInit, frames, fps)
 
         if clientCount > 0 {
             // A browser joined while the anchor was being encoded; start live now.

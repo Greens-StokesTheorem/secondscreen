@@ -1,0 +1,160 @@
+{
+  "binary": ".build/release/SecondScreen",
+  "startedAt": "2026-12-26T22:46:48.367Z",
+  "steps": [
+    {
+      "step": "initial-hevc-60hz-0.5-stream",
+      "ms": 634,
+      "starts": 1,
+      "displayId": "305",
+      "tail": [
+        "22:46:48.538 INFO  virtual display created: id=305 1194x834 pt -> 2388x1668 px @60Hz",
+        "22:46:48.588 INFO  HEVC encoder ready: 1194x834 @60Hz, target 4 Mb/s, hardware, real-time",
+        "22:46:48.588 INFO  encoder properties not applied: MaxFrameDelayCount=-12900",
+        "22:46:48.623 INFO  virtual display mode: 1194x834 pt / 2388x1668 px, backing 2x",
+        "22:46:49.021 INFO  capture started for display 305 at 1194x834 @60Hz (stream 0.5× of 2388x1668)",
+        "22:46:49.021 INFO  capture running"
+      ]
+    },
+    {
+      "step": "runtime-low-impact-on",
+      "ms": 305,
+      "immediateMs": 15,
+      "displayCaptureMs": 305,
+      "starts": 1,
+      "displayId": "305",
+      "tail": [
+        "22:46:49.109 INFO  low-impact mode on — effective 30 fps",
+        "22:46:49.109 INFO  low-impact cap: 30 fps (requested 60) — low-impact mode",
+        "22:46:49.109 INFO  frame rate updated in-process: 60 → 30 fps @1194x834 pt (display id=305 unchanged, no reconnect) — low-impact mode on",
+        "22:46:49.109 INFO  pipeline frame rate → 30 fps (was 60 fps)",
+        "22:46:49.109 INFO  warm anchor cache invalidated for 30 fps (in-flight anchor discarded)",
+        "22:46:49.109 INFO  stream server frame rate → 30 fps (hello updated; 0 active viewer(s) unchanged)",
+        "22:46:49.117 INFO  HEVC encoder frame rate updated: 1194x834 @30Hz (was 60Hz)",
+        "22:46:49.150 INFO  capture frame rate updated: display 305 at 1194x834 @30Hz",
+        "22:46:49.163 INFO  warm anchor cached (init 747 B + 8 primed frames 132390 B)",
+        "22:46:49.407 INFO  virtual display refresh updated: id=305 1194x834 pt -> 2388x1668 px @30Hz (mode 30.00Hz, 256ms)"
+      ]
+    },
+    {
+      "step": "runtime-low-impact-off",
+      "ms": 365,
+      "immediateMs": 7,
+      "displayCaptureMs": 365,
+      "starts": 1,
+      "displayId": "305",
+      "tail": [
+        "22:46:49.599 INFO  low-impact mode off — effective 60 fps",
+        "22:46:49.599 INFO  frame rate cap cleared — restoring 60 fps",
+        "22:46:49.599 INFO  frame rate updated in-process: 30 → 60 fps @1194x834 pt (display id=305 unchanged, no reconnect) — low-impact mode off",
+        "22:46:49.599 INFO  pipeline frame rate → 60 fps (was 30 fps)",
+        "22:46:49.600 INFO  warm anchor cache invalidated for 60 fps",
+        "22:46:49.600 INFO  stream server frame rate → 60 fps (hello updated; 0 active viewer(s) unchanged)",
+        "22:46:49.600 INFO  cached warm anchor cleared (frame rate change)",
+        "22:46:49.603 INFO  HEVC encoder frame rate updated: 1194x834 @60Hz (was 30Hz)",
+        "22:46:49.639 INFO  capture frame rate updated: display 305 at 1194x834 @60Hz",
+        "22:46:49.804 INFO  warm anchor cached (init 747 B + 15 primed frames 150557 B)",
+        "22:46:49.958 INFO  virtual display refresh updated: id=305 1194x834 pt -> 2388x1668 px @60Hz (mode 60.00Hz, 320ms)"
+      ]
+    },
+    {
+      "step": "auto-low-power-on",
+      "ms": 371,
+      "immediateMs": 89,
+      "displayCaptureMs": 371,
+      "starts": 1,
+      "displayId": "305",
+      "tail": [
+        "22:46:50.140 INFO  adaptive frame rate → 30 fps (Low Power Mode)",
+        "22:46:50.141 INFO  low-impact cap: 30 fps (requested 60) — Low Power Mode",
+        "22:46:50.141 INFO  frame rate updated in-process: 60 → 30 fps @1194x834 pt (display id=305 unchanged, no reconnect) — adaptive fps: Low Power Mode",
+        "22:46:50.141 INFO  pipeline frame rate → 30 fps (was 60 fps)",
+        "22:46:50.141 INFO  warm anchor cache invalidated for 30 fps",
+        "22:46:50.141 INFO  stream server frame rate → 30 fps (hello updated; 0 active viewer(s) unchanged)",
+        "22:46:50.153 INFO  cached warm anchor cleared (frame rate change)",
+        "22:46:50.204 INFO  HEVC encoder frame rate updated: 1194x834 @30Hz (was 60Hz)",
+        "22:46:50.204 INFO  capture frame rate updated: display 305 at 1194x834 @30Hz",
+        "22:46:50.440 INFO  warm anchor cached (init 747 B + 8 primed frames 125138 B)",
+        "22:46:50.495 INFO  virtual display refresh updated: id=305 1194x834 pt -> 2388x1668 px @30Hz (mode 30.00Hz, 291ms)"
+      ]
+    },
+    {
+      "step": "auto-thermal-while-capped-no-restart",
+      "ms": 6,
+      "starts": 1,
+      "logLine": "22:46:50.653 INFO  adaptive conditions: 30 fps (thermal pressure)"
+    },
+    {
+      "step": "auto-nominal-restored",
+      "ms": 126,
+      "immediateMs": 15,
+      "displayCaptureMs": 126,
+      "starts": 1,
+      "displayId": "305",
+      "tail": [
+        "22:46:51.013 INFO  adaptive frame rate → 60 fps (system conditions changed)",
+        "22:46:51.013 INFO  frame rate cap cleared — restoring 60 fps",
+        "22:46:51.013 INFO  frame rate updated in-process: 30 → 60 fps @1194x834 pt (display id=305 unchanged, no reconnect) — adaptive fps: system conditions changed",
+        "22:46:51.013 INFO  pipeline frame rate → 60 fps (was 30 fps)",
+        "22:46:51.013 INFO  warm anchor cache invalidated for 60 fps",
+        "22:46:51.013 INFO  stream server frame rate → 60 fps (hello updated; 0 active viewer(s) unchanged)",
+        "22:46:51.014 INFO  cached warm anchor cleared (frame rate change)",
+        "22:46:51.017 INFO  HEVC encoder frame rate updated: 1194x834 @60Hz (was 30Hz)",
+        "22:46:51.054 INFO  capture frame rate updated: display 305 at 1194x834 @60Hz",
+        "22:46:51.099 INFO  warm anchor cached (init 747 B + 15 primed frames 131061 B)",
+        "22:46:51.127 INFO  virtual display refresh updated: id=305 1194x834 pt -> 2388x1668 px @60Hz (mode 60.00Hz, 73ms)"
+      ]
+    },
+    {
+      "step": "live-hevc-to-h264-fallback",
+      "smokeExit": 0,
+      "info": {
+        "title": "RuntimeProbe",
+        "overlayHidden": true,
+        "readyState": 2,
+        "videoWidth": 1194,
+        "videoHeight": 834,
+        "paused": false,
+        "currentTime": 0.8588,
+        "buffered": [
+          [
+            0,
+            1.016666
+          ]
+        ],
+        "error": null,
+        "stats": "29 fps · 0.0 Mb/s · 161 ms",
+        "mediaSource": "function",
+        "managed": "undefined",
+        "codecSupported": true
+      },
+      "consoleLines": [
+        "[console] codec not supported: hvc1.1.6.L120.B0; requesting H.264 fallback",
+        "[console] init: codec=avc1.640028, init=654 bytes",
+        "[console] MediaSource open: avc1.640028",
+        "INFO {\"title\":\"RuntimeProbe\",\"overlayHidden\":true,\"readyState\":2,\"videoWidth\":1194,\"videoHeight\":834,\"paused\":false,\"currentTime\":0.8588,\"buffered\":[[0,1.016666]],\"error\":null,\"stats\":\"29 fps · 0.0 Mb/s · 161 ms\",\"mediaSource\":\"function\",\"managed\":\"undefined\",\"codecSupported\":true}"
+      ],
+      "statsWaitMs": 0,
+      "statsWaitError": null,
+      "fallbackLogLines": [
+        "22:46:53.209 INFO  client active 127.0.0.1:52328 1186x750@1.0x — 1 active",
+        "22:46:53.209 ERROR browser [127.0.0.1:52328]: codec not supported: hvc1.1.6.L120.B0; requesting H.264 fallback",
+        "22:46:53.209 WARN  client 127.0.0.1:52328 cannot decode HEVC; falling back to H.264",
+        "22:46:53.210 INFO  switching to H.264 after browser codec rejection",
+        "22:46:53.210 INFO  reconfiguring (codec fallback HEVC → H.264) → 1194x834 pt @2x, 60 fps…",
+        "22:46:53.456 INFO  H.264 encoder ready: 1194x834 @60Hz, target 4 Mb/s, hardware, real-time",
+        "22:46:53.966 INFO  client active 127.0.0.1:52332 1186x750@1.0x — 1 active (waiting for anchor)",
+        "22:46:55.142 INFO  browser stats 127.0.0.1:52332: 16.0 fps, 1.10 Mb/s, lag 40 ms, buffered 0.27 s",
+        "22:47:02.144 INFO  browser stats 127.0.0.1:52332: 0.0 fps, 0.00 Mb/s, lag 158 ms, buffered 1.02 s"
+      ],
+      "starts": 2,
+      "statsWaitedMs": 0
+    }
+  ],
+  "pid": 74169,
+  "health": "ok 1194x834@2",
+  "finalHealth": "ok 1194x834@2",
+  "pidAlive": true,
+  "finalStarts": 2,
+  "ok": true
+}

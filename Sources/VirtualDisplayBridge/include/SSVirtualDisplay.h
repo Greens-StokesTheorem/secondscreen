@@ -24,6 +24,11 @@ FOUNDATION_EXPORT BOOL SSVirtualDisplayClassesAvailable(void);
 /// Creates and connects the virtual screen. Returns NO if CoreGraphics rejects it.
 - (BOOL)apply;
 
+/// Re-applies the display settings with the same point size/scale and a new
+/// refresh rate without recreating the display (its display ID stays the same).
+/// Returns NO if the display is inactive or CoreGraphics rejects the update.
+- (BOOL)updateRefreshRate:(double)refreshRate;
+
 /// Disconnects the virtual screen and drops the private object.
 - (void)invalidate;
 

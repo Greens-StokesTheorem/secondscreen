@@ -32,11 +32,24 @@ final class VirtualDisplay {
     let config: Config
     private(set) var displayID: CGDirectDisplayID = kCGNullDirectDisplay
 
+    /// All CGVirtualDisplay mutation/readback runs here so background refresh
+    /// updates never race shutdown/restart invalidation, and so the main thread is
+    /// never blocked in `applySettings` (~60-350 ms).
+    private let controlQueue = DispatchQueue(label: "com.autumn.secondscreen.virtualdisplay.control",
+                                             qos: .userInitiated)
+    private let refreshLock = NSLock()
+    private var desiredRefreshFPS: Int?
+    private var refreshWorkerScheduled = false
+    private var refreshStopping = false
+
     init(config: Config) {
         self.config = config
     }
 
     func start() throws -> CGDirectDisplayID {
+        refreshLock.lock()
+        refreshStopping = false
+        refreshLock.unlock()
         guard SSVirtualDisplayClassesAvailable() else {
             throw VirtualDisplayError.privateAPIUnavailable
         }
@@ -80,10 +93,108 @@ final class VirtualDisplay {
     }
 
     func stop() {
-        raw?.onTermination = nil
-        raw?.invalidate()
-        raw = nil
-        displayID = kCGNullDirectDisplay
+        refreshLock.lock()
+        refreshStopping = true
+        desiredRefreshFPS = nil
+        refreshLock.unlock()
+        // Serialize with any in-flight background refresh so invalidated displays
+        // are never touched afterwards. Polling exits promptly via refreshStopping.
+        controlQueue.sync {
+            raw?.onTermination = nil
+            raw?.invalidate()
+            raw = nil
+            displayID = kCGNullDirectDisplay
+        }
+    }
+
+    /// Coalescing async refresh request: returns immediately (safe from main),
+    /// keeps only the newest requested rate, and applies it on `controlQueue`.
+    func requestRefreshRate(_ fps: Int) {
+        let target = max(1, fps)
+        refreshLock.lock()
+        if refreshStopping {
+            refreshLock.unlock()
+            return
+        }
+        desiredRefreshFPS = target
+        let shouldStart = !refreshWorkerScheduled
+        if shouldStart { refreshWorkerScheduled = true }
+        refreshLock.unlock()
+        if shouldStart {
+            controlQueue.async { [weak self] in self?.runRefreshUpdates() }
+        }
+    }
+
+    /// Runs on `controlQueue`: drains the latest requested rate, skipping stale
+    /// queued targets if a newer toggle arrived before the previous apply began.
+    private func runRefreshUpdates() {
+        while true {
+            refreshLock.lock()
+            if refreshStopping {
+                desiredRefreshFPS = nil
+                refreshWorkerScheduled = false
+                refreshLock.unlock()
+                return
+            }
+            guard let target = desiredRefreshFPS else {
+                refreshWorkerScheduled = false
+                refreshLock.unlock()
+                return
+            }
+            desiredRefreshFPS = nil
+            refreshLock.unlock()
+            _ = setRefreshRate(target)
+        }
+    }
+
+    private var isRefreshStopping: Bool {
+        refreshLock.lock()
+        defer { refreshLock.unlock() }
+        return refreshStopping
+    }
+
+    /// Synchronously re-applies the virtual display's refresh rate in place (same
+    /// geometry, scale, display ID, arrangement and mirroring). Must be called on
+    /// `controlQueue`/a background thread (never main). Polls the display mode for
+    /// up to 2 s because WindowServer can report the previous rate immediately after
+    /// applySettings returns, especially while ScreenCaptureKit is running.
+    func setRefreshRate(_ fps: Int) -> Bool {
+        guard let raw, displayID != kCGNullDirectDisplay else {
+            Log.shared.warn("virtual display refresh update failed: display is not active")
+            return false
+        }
+        let id = displayID
+        let target = Double(max(1, fps))
+        let started = CFAbsoluteTimeGetCurrent()
+        guard raw.updateRefreshRate(target) else {
+            Log.shared.warn("virtual display rejected refresh rate \(fps)Hz (id=\(id))")
+            return false
+        }
+        let tolerance = max(0.5, target * 0.01)
+        var actual = 0.0
+        let deadline = started + 2.0
+        while true {
+            if isRefreshStopping {
+                Log.shared.warn("virtual display refresh update to \(fps)Hz cancelled (display stopping)")
+                return false
+            }
+            if let mode = CGDisplayCopyDisplayMode(id) {
+                actual = mode.refreshRate
+                if abs(actual - target) <= tolerance { break }
+            }
+            if CFAbsoluteTimeGetCurrent() >= deadline { break }
+            Thread.sleep(forTimeInterval: 0.02)
+        }
+        let elapsedMS = (CFAbsoluteTimeGetCurrent() - started) * 1000
+        guard abs(actual - target) <= tolerance else {
+            Log.shared.warn(String(format: "virtual display refresh mismatch: requested %dHz, mode reports %.2fHz after %.0fms (id=%u)",
+                                   fps, actual, elapsedMS, id))
+            return false
+        }
+        Log.shared.info(String(format: "virtual display refresh updated: id=%u %dx%d pt -> %dx%d px @%dHz (mode %.2fHz, %.0fms)",
+                               id, config.pointWidth, config.pointHeight,
+                               config.pixelWidth, config.pixelHeight, fps, actual, elapsedMS))
+        return true
     }
 
     // MARK: - Registration / mode

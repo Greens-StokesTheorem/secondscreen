@@ -1,4 +1,5 @@
 #import "SSVirtualDisplay.h"
+#import <math.h>
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -128,14 +129,29 @@ BOOL SSVirtualDisplayClassesAvailable(void) {
     return self;
 }
 
-- (BOOL)apply {
+- (BOOL)applySettingsWithRefreshRate:(double)refreshRate {
     if (!_display) return NO;
     CGVirtualDisplaySettings *settings = [CGVirtualDisplaySettings new];
     settings.modes = @[[[CGVirtualDisplayMode alloc] initWithWidth:_pointWidth
                                                             height:_pointHeight
-                                                       refreshRate:_refreshRate]];
+                                                       refreshRate:refreshRate]];
     settings.hiDPI = (_scale == 2) ? 1 : 0;
     return [_display applySettings:settings];
+}
+
+- (BOOL)apply {
+    return [self applySettingsWithRefreshRate:_refreshRate];
+}
+
+- (BOOL)updateRefreshRate:(double)refreshRate {
+    if (!_display) return NO;
+    if (!isfinite(refreshRate) || refreshRate <= 0.0) return NO;
+    // Re-apply the same point size/scale and HiDPI backing with the new refresh
+    // rate. CGVirtualDisplay keeps the same display object/identity, so macOS
+    // retains the display ID, arrangement and mirroring.
+    if (![self applySettingsWithRefreshRate:refreshRate]) return NO;
+    _refreshRate = refreshRate;
+    return YES;
 }
 
 - (CGDirectDisplayID)displayID {

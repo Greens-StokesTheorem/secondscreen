@@ -17,12 +17,66 @@ enum CaptureError: LocalizedError {
     }
 }
 
+/// Minimal async FIFO mutex used to serialize ScreenCaptureKit stream control
+/// (start/stop/configuration updates) without blocking any thread across awaits.
+private final class CaptureControlLock {
+    private let lock = NSLock()
+    private var locked = false
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func acquire() async {
+        if tryAcquire() { return }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            park(continuation)
+        }
+    }
+
+    private func tryAcquire() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if !locked {
+            locked = true
+            return true
+        }
+        return false
+    }
+
+    private func park(_ continuation: CheckedContinuation<Void, Never>) {
+        lock.lock()
+        if !locked {
+            // Released between tryAcquire() and park(); take ownership and resume.
+            locked = true
+            lock.unlock()
+            continuation.resume()
+        } else {
+            waiters.append(continuation)
+            lock.unlock()
+        }
+    }
+
+    func release() {
+        lock.lock()
+        if waiters.isEmpty {
+            locked = false
+            lock.unlock()
+        } else {
+            let next = waiters.removeFirst()
+            lock.unlock()
+            next.resume()
+        }
+    }
+}
+
 /// Captures exactly one display (the virtual one) via ScreenCaptureKit.
 final class CaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate {
     var onFrame: ((CVPixelBuffer) -> Void)?
     var onStop: ((Error?) -> Void)?
 
     private var stream: SCStream?
+    private var streamConfiguration: SCStreamConfiguration?
+    private var currentFps: Int
+    private var currentDisplayID: CGDirectDisplayID = kCGNullDirectDisplay
+    private let control = CaptureControlLock()
     // Keep capture below AppKit/WindowServer priority so video work yields to the
     // pointer and UI on the main display when the system is busy.
     private let queue = DispatchQueue(label: "com.autumn.secondscreen.capture", qos: .userInitiated)
@@ -44,6 +98,7 @@ final class CaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate {
 
     init(config: Config) {
         self.config = config
+        self.currentFps = config.fps
     }
 
     static func shareableContent() async throws -> SCShareableContent {
@@ -51,7 +106,18 @@ final class CaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate {
     }
 
     func start(displayID: CGDirectDisplayID) async throws {
-        await stop()
+        await control.acquire()
+        do {
+            try await startLocked(displayID: displayID)
+            control.release()
+        } catch {
+            control.release()
+            throw error
+        }
+    }
+
+    private func startLocked(displayID: CGDirectDisplayID) async throws {
+        await stopLocked()
 
         var target: SCDisplay?
         var lastError: Error?
@@ -92,12 +158,28 @@ final class CaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate {
             throw CaptureError.displayNotFound(displayID)
         }
 
+        let fps = currentFps
+        let streamConfig = makeStreamConfiguration(fps: fps)
+        let filter = SCContentFilter(display: display, excludingWindows: [])
+        let stream = SCStream(filter: filter, configuration: streamConfig, delegate: self)
+        try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
+        try await stream.startCapture()
+        self.stream = stream
+        self.streamConfiguration = streamConfig
+        currentDisplayID = displayID
+        setRunning(true)
+        Log.shared.info("capture started for display \(displayID) at " +
+                        "\(config.streamPixelWidth)x\(config.streamPixelHeight) @\(fps)Hz" +
+                        (config.streamScale < 1 ? " (stream \(String(format: "%.2g", config.streamScale))× of \(config.pixelWidth)x\(config.pixelHeight))" : ""))
+    }
+
+    private func makeStreamConfiguration(fps: Int) -> SCStreamConfiguration {
         let streamConfig = SCStreamConfiguration()
         streamConfig.width = config.streamPixelWidth
         streamConfig.height = config.streamPixelHeight
         streamConfig.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
         streamConfig.colorSpaceName = CGColorSpace.sRGB
-        streamConfig.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(config.fps))
+        streamConfig.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(max(1, fps)))
         // Shallow queue: we always want the newest frame, never a backlog of old ones.
         streamConfig.queueDepth = 3
         streamConfig.showsCursor = config.showsCursor
@@ -108,23 +190,49 @@ final class CaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate {
         streamConfig.preservesAspectRatio = false
         // A display is fully opaque; let the capture pipeline skip alpha work.
         streamConfig.shouldBeOpaque = true
-
-        let filter = SCContentFilter(display: display, excludingWindows: [])
-        let stream = SCStream(filter: filter, configuration: streamConfig, delegate: self)
-        try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
-        try await stream.startCapture()
-        self.stream = stream
-        setRunning(true)
-        Log.shared.info("capture started for display \(displayID) at " +
-                        "\(config.streamPixelWidth)x\(config.streamPixelHeight) @\(config.fps)Hz" +
-                        (config.streamScale < 1 ? " (stream \(String(format: "%.2g", config.streamScale))× of \(config.pixelWidth)x\(config.pixelHeight))" : ""))
+        return streamConfig
     }
 
     func stop() async {
+        await control.acquire()
+        await stopLocked()
+        control.release()
+    }
+
+    private func stopLocked() async {
         guard let stream else { return }
         self.stream = nil
+        self.streamConfiguration = nil
         setRunning(false)
         try? await stream.stopCapture()
+    }
+
+    /// Updates the active stream's frame interval without restarting capture, so
+    /// frames keep flowing and the display/session stay connected. Serialized with
+    /// start/stop; a no-op when the stream is absent or already at `fps` (the desired
+    /// rate is still remembered for the next start).
+    func updateFrameRate(_ fps: Int) async throws {
+        let target = max(1, fps)
+        await control.acquire()
+        defer { control.release() }
+
+        guard target != currentFps else { return }
+        guard let stream else {
+            currentFps = target
+            Log.shared.info("capture frame rate set to \(target)Hz (no active stream; applies on next start)")
+            return
+        }
+        let newConfig = makeStreamConfiguration(fps: target)
+        do {
+            try await stream.updateConfiguration(newConfig)
+        } catch {
+            Log.shared.warn("capture frame rate update to \(target)Hz failed: \(error.localizedDescription)")
+            throw error
+        }
+        streamConfiguration = newConfig
+        currentFps = target
+        Log.shared.info("capture frame rate updated: display \(currentDisplayID) at " +
+                        "\(config.streamPixelWidth)x\(config.streamPixelHeight) @\(target)Hz")
     }
 
     // MARK: - SCStreamOutput
@@ -146,8 +254,16 @@ final class CaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate {
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
         Log.shared.error("capture stopped: \(error.localizedDescription)")
-        self.stream = nil
         setRunning(false)
+        Task { [weak self] in
+            guard let self else { return }
+            await self.control.acquire()
+            if self.stream === stream {
+                self.stream = nil
+                self.streamConfiguration = nil
+            }
+            self.control.release()
+        }
         onStop?(error)
     }
 }
