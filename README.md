@@ -300,7 +300,7 @@ turns that into a virtual display geometry:
 
 - **Backing scale:** `devicePixelRatio ≥ 1.4` → 2× HiDPI backing, otherwise 1×.
 - **Aspect-preserving fit:** logical dimensions are scaled uniformly (small panels are
-  scaled *up* to a short side of at least 480 pt and a long side of at least 800 pt —
+  scaled *up* to a short side of at least 640 pt and a long side of at least 800 pt —
   WindowServer refuses or mis-sizes smaller virtual display modes; large panels are
   scaled *down* until they fit), rounded to even numbers, with backing sides ≤ 4096 px
   and a macroblock budget within **H.264 level 5.1** at the configured `--fps`:
@@ -314,8 +314,9 @@ turns that into a virtual display geometry:
 - Examples: iPad Pro 11" 1194×834 @2 → **1194×834 @2** (2388×1668, exact); iPad Pro
   12.9"/13" 1366×1024 @2 at 60 fps → **1176×882 @2** (2352×1764; use `--fps 30` for
   native 1366×1024 @2); a 1389×842 @2 panel → **1308×792 @2** (2616×1584, 0.11% aspect
-  error); a 1920×1080 @1 panel → **1920×1080 @1**; a 320×240 @1 panel → **800×600 @1**;
-  a 320×240 @2 panel → **800×600 @2** (1600×1200 backing); an iPad reporting raw
+  error); a 1920×1080 @1 panel → **1920×1080 @1**; a 320×240 @1 panel → **852×640 @1**;
+  a 320×240 @2 panel → **852×640 @2** (1704×1280 backing); a tablet reporting
+  **384×845 CSS @3.28×** → **640×1408 @2** (1280×2816 backing); an iPad reporting raw
   970×1389 @2 while held landscape → **1224×856 @2** at 60 fps (**1388×970 @2** at
   `--fps 30`).
 - **When geometry is honored:** when no active viewer is using the current geometry
@@ -742,8 +743,10 @@ rotation to 834×1194 @2, 1389×842 @2 → 1308×792 @2 with 0.11% aspect error,
 @1), preserving the PID with zero page errors; `--no-auto-size` stayed fixed; the v1
 legacy page still played against the new auto-fit server; benchmark scripts with
 `gw/gh/gdpr` overrides showed no auto-fit restarts. Small panels now upscale to a
-short-side ≥ 480 pt / long-side ≥ 800 pt floor (probed after WindowServer mis-sized
-640×480 and similar tiny modes); the extended small-panel/large-panel auto-fit rerun is
+short-side ≥ 640 pt / long-side ≥ 800 pt floor (480×1056@2 was found in the field to
+attach at 960×2112 @1× and stall capture; 640×1408@2, 640×1384@2, 640×854@2 and
+852×640@1 all attach at 2×). Capture also accepts an exact backing-pixel 1× fallback
+instead of retrying a HiDPI size mismatch forever. The extended small-panel/large-panel auto-fit rerun is
 pending because it requires live virtual-display churn.
 
 Access-code entry: `bench/code-entry-test.mjs` passed all **10 steps** (bare URL prompt

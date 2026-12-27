@@ -147,11 +147,14 @@ The `1389×842@2` case is uniformly downscaled to 1308×792 logical (2616×1584 
 the H.264 level-5.1 macroblock budget at 60 fps (16 384 MB/frame), preserving aspect to
 within 0.11%. The large 1366×1024@2 panel at 60 fps sanitizes to 1176×882@2 (2352×1764
 backing; `--fps 30` allows native 1366×1024@2). Testing tiny modes revealed WindowServer
-does not reliably attach virtual displays below roughly 480 pt on the short side / 800 pt
-on the long side (e.g. 640×480, 720×480, 768×576 and 800×300 came up at half size or
-failed to set their mode; 800×600, 800×480, 640×800 and 640×960 work). The sanitizer
-therefore upscales small panels uniformly to a short side ≥480 pt and long side ≥800 pt
-(e.g. 320×240@1 → 800×600@1; 320×240@2 → 800×600@2). The extended 6-step auto-fit rerun
+does not reliably attach virtual display HiDPI modes at or below 480 pt on the short side
+/ 800 pt on the long side (e.g. the real-tablet 480×1056@2 fell back to 960×2112 @1× and
+stalled capture; 640×480, 720×480, 768×576 and 800×300 also failed; 800×600, 800×480,
+640×800, 640×960, 640×1408@2, 640×1384@2, 640×854@2 and 852×640@1 work). The sanitizer
+therefore upscales small panels uniformly to a short side ≥640 pt and long side ≥800 pt
+(e.g. 320×240@1 → 852×640@1; 384×845 CSS @3.28× → 640×1408@2). Capture also accepts a
+1× fallback whose logical dimensions equal the requested backing pixels, avoiding an
+infinite size-mismatch retry if WindowServer rejects HiDPI. The extended 6-step auto-fit rerun
 (including small and large panels) and `--no-auto-size` script run are pending because
 they require live virtual-display churn and were paused while the Mac was in use.
 
@@ -505,7 +508,7 @@ logs); every toggle had frames + currentTime advancing, `wsCreated=1`, `wsClosed
   passes all 249 pure-logic checks (no app launch/display) covering flags, restart args,
   ports, access codes, sanitizer device cases (including 1366×1024@2 @60 → 1176×882@2
   full stream vs native at 0.5 stream, 1920×1080@2 native at 0.5 stream, 390×844@2 →
-  480×1038@2, small-panel floor 320×240@1 → 800×600@1), an invariant sweep (even dims,
+  640×1384@2, real tablet 384×845@3.28× → 640×1408×2, small-panel floor 320×240@1 → 852×640@1), an invariant sweep (even dims,
   side ≤4096, H.264 level-5.1 macroblock budget, aspect <1%), `fromClient` validation,
   `AccessCodeStore` save/reuse/trim/invalid-replace/0600/write-failure behavior,
   low-impact/Low Power/thermal fps capping, geometry re-sanitization, restart args,
@@ -630,3 +633,32 @@ node bench/live-join-bench.mjs --binary /Users/autumn/secondscreen/.build/releas
 # Optional standalone raw WS second-viewer burst probe (host already running on wsPort):
 node bench/live-join-ws.mjs 19788 123456 --wait-ms 1500
 ```
+
+
+## Real-tablet small-panel auto-fit fix (2026-12-27)
+
+A physical tablet reported panel CSS **384×845 @3.28×**. The old sanitizer upscaled that
+to 480×1056@2, but WindowServer on macOS 15.1.1 attached the virtual display at
+960×2112 @1× (forcing the HiDPI mode returned status 1001). Because `CaptureEngine`
+requires the display's logical size to equal the requested point size, capture rejected
+the 1× display and retried forever (`display 335 reports 960x2112 instead of 480x1056`),
+leaving browsers waiting for the warm anchor forever.
+
+Probed directly on the same Mac: `480x1056@2` falls back to 960×2112 @1× and fails
+capture, while `640x1408@2`, `640x1384@2`, `640x1320@2`, `640x854@2`, `854x640@2` and
+`480x1056@1` all attach and capture at the requested pixel size. Fix:
+
+- Sanitizer floor raised to **short side ≥ 640 pt, long side ≥ 800 pt**. The reported
+  tablet geometry now sanitizes to **640×1408 @2** (1280×2816 backing), which attaches
+  and captures cleanly. Updated pure tests: **275 passed, 0 failed**.
+- `CaptureEngine` now also accepts a 1× fallback when its logical width×height equals the
+  requested backing pixel size (same pixel stream), instead of retrying a size mismatch
+  forever; `VirtualDisplay` logs the 1× fallback explicitly.
+
+Browser end-to-end check (headless Edge/CDP, `gw=384&gh=845&gdpr=3.28`, host started
+`--width 1194 --height 834 --scale 2 --auto-size`): host re-fit from
+`ok 1194x834@2` to **`ok 640x1408@2`**, virtual display `id=352 640x1408 pt ->
+1280x2816 px`, capture started at `1280x2816 @60Hz`, browser video reported
+`videoWidth=1280, videoHeight=2816`, `readyState=4`, `buffered=[0, 0.533]`,
+`20 fps · 0.7 Mb/s`, 0 page errors; click → first presented frame **1994.7 ms**
+(including the auto-fit restart), final `currentTime=0.2739` and advancing.

@@ -21,10 +21,22 @@ if [[ -f "Resources/AppIcon.icns" ]]; then
 fi
 chmod +x "$APP/Contents/MacOS/SecondScreen"
 
-# Ad-hoc sign so macOS can track Screen Recording permission for this bundle.
-codesign --force --deep --sign - "$APP" >/dev/null
+# Sign so macOS can track Screen Recording permission for this bundle. Prefer a stable
+# Apple Development / Developer ID identity when available (TCC grants survive rebuilds
+# because the designated requirement is cert/team based instead of ad-hoc cdhash based);
+# otherwise fall back to ad-hoc signing. Override with CODESIGN_IDENTITY=...
+IDENTITY="${CODESIGN_IDENTITY:-}"
+if [[ -z "$IDENTITY" ]]; then
+    IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Apple Development|Developer ID Application/{print $2; exit}')"
+fi
+if [[ -z "$IDENTITY" ]]; then IDENTITY="-"; fi
+codesign --force --deep --sign "$IDENTITY" "$APP" >/dev/null
 codesign --verify --deep --strict "$APP"
-echo "✓ Signed (ad-hoc): $APP"
+if [[ "$IDENTITY" == "-" ]]; then
+    echo "✓ Signed (ad-hoc): $APP"
+else
+    echo "✓ Signed ($IDENTITY): $APP"
+fi
 
 if [[ "${1:-}" == "--install" ]]; then
     echo "▸ Installing to /Applications/SecondScreen.app…"

@@ -135,13 +135,22 @@ final class CaptureEngine: NSObject, SCStreamOutput, SCStreamDelegate {
                 }
                 if let candidate = content.displays.first(where: { $0.displayID == displayID }) {
                     // Guard against ever capturing the built-in screen by accident: the
-                    // virtual display's logical size must match what we asked for.
-                    if candidate.width == config.pointWidth && candidate.height == config.pointHeight {
+                    // virtual display's size must match what we asked for. Accept a 1x
+                    // fallback when WindowServer rejects the HiDPI mode but still gives
+                    // us the exact requested backing-pixel dimensions (same pixel stream).
+                    let logicalMatch = candidate.width == config.pointWidth && candidate.height == config.pointHeight
+                    let pixelFallbackMatch = config.scale > 1 &&
+                        candidate.width == config.pixelWidth && candidate.height == config.pixelHeight
+                    if logicalMatch || pixelFallbackMatch {
+                        if !logicalMatch {
+                            Log.shared.warn("virtual display is at 1x \(candidate.width)x\(candidate.height); capturing fallback pixel stream")
+                        }
                         target = candidate
                         break
                     }
                     sawMismatch = "display \(displayID) reports \(candidate.width)x\(candidate.height) " +
-                                  "instead of \(config.pointWidth)x\(config.pointHeight)"
+                                  "instead of \(config.pointWidth)x\(config.pointHeight) " +
+                                  "(or fallback \(config.pixelWidth)x\(config.pixelHeight))"
                 }
             } catch {
                 lastError = error

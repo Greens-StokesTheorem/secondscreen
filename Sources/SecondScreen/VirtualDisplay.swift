@@ -241,6 +241,11 @@ final class VirtualDisplay {
                 let afterScale = after.width > 0 ? after.pixelWidth / after.width : 0
                 Log.shared.info("virtual display mode after force: \(after.width)x\(after.height) pt / " +
                                 "\(after.pixelWidth)x\(after.pixelHeight) px, backing \(afterScale)x")
+                if afterScale < config.scale &&
+                   after.width == config.pixelWidth && after.height == config.pixelHeight {
+                    Log.shared.warn("virtual display fell back to \(afterScale)x at \(after.width)x\(after.height) " +
+                                    "(same \(config.pixelWidth)x\(config.pixelHeight) pixel backing; capture will still work)")
+                }
             }
         }
     }

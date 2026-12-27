@@ -49,18 +49,23 @@ struct ConfigTests {
         expectSanitize(1920, 1080, 1, 60, 1920, 1080, 1)
         expectSanitize(1389, 842, 1, 60, 1388, 842, 1)   // odd width rounded down to even
 
-        // WindowServer-safe minimum: short side >= 480 pt, long side >= 800 pt.
-        expectSanitize(640, 480, 1, 60, 800, 600, 1)
-        expectSanitize(320, 240, 1, 60, 800, 600, 1)
-        expectSanitize(320, 240, 2, 60, 800, 600, 2)     // 1600x1200 backing
-        expectSanitize(720, 480, 1, 60, 800, 532, 1)
-        expectSanitize(100, 50, 1, 60, 960, 480, 1)
-        expectSanitize(640, 800, 1, 60, 640, 800, 1)     // already long side 800
+        // WindowServer-safe minimum: short side >= 640 pt, long side >= 800 pt.
+        // 480x1056@2 came up at 960x2112 @1x on macOS 15.1.1 and failed capture;
+        // 640x1408@2 / 640x1384@2 / 640x854@2 / 852x640@1 all attach correctly.
+        expectSanitize(640, 480, 1, 60, 852, 640, 1)
+        expectSanitize(320, 240, 1, 60, 852, 640, 1)
+        expectSanitize(320, 240, 2, 60, 852, 640, 2)     // 1704x1280 backing
+        expectSanitize(720, 480, 1, 60, 960, 640, 1)
+        expectSanitize(100, 50, 1, 60, 1280, 640, 1)
+        expectSanitize(640, 800, 1, 60, 640, 800, 1)     // already short 640 / long 800
         expectSanitize(640, 960, 2, 60, 640, 960, 2)
 
         // Phone-sized panels scale uniformly to satisfy both minimums.
-        expectSanitize(390, 844, 2, 60, 480, 1038, 2)
-        expectSanitize(844, 390, 2, 60, 1038, 480, 2)
+        expectSanitize(390, 844, 2, 60, 640, 1384, 2)
+        expectSanitize(844, 390, 2, 60, 1384, 640, 2)
+        // Real tablet report from the field: CSS 384x845 @3.28x -> 640x1408@2
+        // (previously 480x1056@2, which WindowServer attached at 1x and stalled capture).
+        expectSanitize(384, 845, 2, 60, 640, 1408, 2, "real tablet 384x845 panel")
 
         // Real iPad report seen in the field: raw screen.width/height 970x1389 @2
         // while the viewport/orientation was landscape 1389x842. Both orientations
@@ -70,8 +75,8 @@ struct ConfigTests {
         expectSanitize(1389, 970, 2, 30, 1388, 970, 2, "landscape-oriented 970x1389 panel @30")
 
         // Scale normalization: scale values >= 2 become 2x, anything else 1x.
-        expectSanitize(800, 600, 3, 60, 800, 600, 2)
-        expectSanitize(800, 600, 0, 60, 800, 600, 1)
+        expectSanitize(800, 600, 3, 60, 852, 640, 2)
+        expectSanitize(800, 600, 0, 60, 852, 640, 1)
 
         // Odd logical dimensions always come out even and within the side/budget caps.
         let odd = Config.sanitize(pointWidth: 1001, pointHeight: 667, scale: 1, fps: 60)
@@ -118,8 +123,9 @@ struct ConfigTests {
             (1024, 768, 1.39, 1024, 768, 1),
             (1024, 768, 1.4, 1024, 768, 2),
             (1024, 768, 3.0, 1024, 768, 2),
-            (320, 240, 1.0, 800, 600, 1),
-            (320, 240, 2.0, 800, 600, 2),
+            (320, 240, 1.0, 852, 640, 1),
+            (320, 240, 2.0, 852, 640, 2),
+            (384, 845, 3.28, 640, 1408, 2),
             (1389, 970, 2.0, 1224, 856, 2),
         ]
         for (sw, sh, dpr, ew, eh, es) in fitCases {
@@ -175,7 +181,7 @@ struct ConfigTests {
 
         // Explicit geometry is sanitized at parse time too.
         let tiny = Config.parse(["--width", "640", "--height", "480", "--scale", "1"])
-        expectGeometry(tiny.geometry, 800, 600, 1, "explicit tiny geometry sanitized")
+        expectGeometry(tiny.geometry, 852, 640, 1, "explicit tiny geometry sanitized")
         let big60 = Config.parse(["--width", "1366", "--height", "1024"])
         expectGeometry(big60.geometry, 1176, 882, 2, "explicit 1366x1024 @60 sanitized")
         let big30 = Config.parse(["--width", "1366", "--height", "1024", "--fps", "30"])

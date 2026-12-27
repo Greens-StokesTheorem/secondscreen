@@ -146,7 +146,7 @@ struct Config {
     BY DEFAULT the virtual display is rebuilt to match each device that connects (or
     the sole connected device's rotation): browser screen dimensions × devicePixelRatio.
     The fit preserves the device's aspect ratio, scales tiny panels up to a safe
-    geometry (short side ≥480 pt, long side ≥800 pt), and stays inside H.264 level 5.1
+    geometry (short side ≥640 pt, long side ≥800 pt), and stays inside H.264 level 5.1
     limits at the configured fps (≈4.2 MP backing at 60 fps; use --fps 30 for up to
     ≈8.4 MP). Passing any of --width/--height/--scale makes the geometry fixed; add
     --auto-size to keep both an explicit starting geometry and auto-fitting.
@@ -424,12 +424,14 @@ struct Config {
     /// - keeps backing sides ≤ 4096 px (hardware encoder limit),
     /// - stays inside an H.264 level-5.1-safe macroblock budget for `fps`
     ///   (≈4.19 MP at 60 fps, ≈8.39 MP at 30 fps),
-    /// - has a short side of at least 480 pt and a long side of at least 800 pt
+    /// - has a short side of at least 640 pt and a long side of at least 800 pt
     ///   (scaled up uniformly if smaller). WindowServer does not reliably attach
-    ///   virtual display modes below that: e.g. 640×480, 720×480, 768×576 and
-    ///   800×300 came up at the wrong size/scale or failed to set their mode, while
-    ///   800×600, 800×480, 640×800 and 640×960 work. Small panels are therefore
-    ///   upscaled to a safe geometry instead of the old 640×480 floor.
+    ///   virtual display HiDPI modes at or below 480 pt on the short side: e.g.
+    ///   480×1056@2 came up at 960×2112 @1x (forcing the HiDPI mode returned
+    ///   status 1001), and 640×480/720×480/768×576/800×300 also failed. 640×(various
+    ///   long sides), 800×600, 800×480, 640×800 and 640×960 all attach as 2x.
+    ///   Small panels are therefore upscaled to a safe geometry; capture also accepts
+    ///   a 1x fallback whose pixel dimensions match the requested backing store.
     static func sanitize(pointWidth rawWidth: Int, pointHeight rawHeight: Int, scale rawScale: Int,
                          fps: Int, streamScale: Double = 1.0) -> DisplayGeometry {
         let scale = rawScale >= 2 ? 2 : 1
@@ -464,12 +466,12 @@ struct Config {
         }
 
         // Small panels are scaled up uniformly so the virtual display has a short
-        // side ≥ 480 pt and a long side ≥ 800 pt; large panels are scaled down
+        // side ≥ 640 pt and a long side ≥ 800 pt; large panels are scaled down
         // uniformly until they fit the side/macroblock limits while preserving
         // aspect ratio.
         let longSide = Swift.max(w, h)
         let shortSide = Swift.min(w, h)
-        let minF = Swift.max(1.0, 800.0 / longSide, 480.0 / shortSide)
+        let minF = Swift.max(1.0, 800.0 / longSide, 640.0 / shortSide)
         let chosenF: Double
         if isValid(minF) {
             chosenF = minF
