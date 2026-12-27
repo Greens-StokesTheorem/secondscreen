@@ -103,16 +103,57 @@ capture.onStop = { error in
 // and hand the slower CG/SCStream work to this worker.
 let rateSync = FrameRateSync(capture: capture, display: display)
 
+// Screen Recording permission helpers. Never hammer ScreenCaptureKit/TCC while
+// permission is missing: every SCShareableContent call can re-trigger the macOS
+// "record this computer's screen and audio" alert. macOS also ties Screen Recording
+// permission to the app's code signature, so rebuilding an ad-hoc signed app can
+// leave the existing System Settings toggle stale (looks enabled, still denied).
+func isScreenCapturePermissionError(_ error: Error) -> Bool {
+    let ns = error as NSError
+    let domain = ns.domain.lowercased()
+    if domain.contains("screencapturekit") && ns.code == -3801 { return true } // SCStreamErrorUserDeclined
+    let message = ns.localizedDescription.lowercased()
+    return message.contains("declined tcc") || message.contains("tcc")
+}
+
+func logScreenCapturePermissionGuidance() {
+    Log.shared.error("Screen Recording permission is not active for this build of SecondScreen.")
+    Log.shared.warn("macOS ties Screen Recording permission to the app's code signature, so rebuilding the app can leave the existing System Settings toggle stale. " +
+                    "Open System Settings → Privacy & Security → Screen Recording, switch SecondScreen off and on " +
+                    "(or remove it and add /Applications/SecondScreen.app), then relaunch SecondScreen.")
+    Log.shared.warn("Capture is paused without retrying ScreenCaptureKit, so macOS will not repeat permission alerts from this launch.")
+}
+
 // Capture needs Screen Recording permission. Keep retrying quietly so the app starts
 // streaming as soon as the user grants it (and across a display restart or wake).
 // Launched right after the virtual display attaches so it overlaps address probing
 // and menu-bar setup.
 let captureTask = Task.detached(priority: .userInitiated) {
     var lastError = ""
+    var requestedPermission = false
+    var waitingForPermission = false
     while !Task.isCancelled {
+        // Gate ScreenCaptureKit behind the cheap preflight check (no TCC prompt).
+        if !CGPreflightScreenCaptureAccess() {
+            if !requestedPermission {
+                requestedPermission = true
+                _ = CGRequestScreenCaptureAccess() // at most one system prompt per launch
+            }
+            if !CGPreflightScreenCaptureAccess() {
+                if !waitingForPermission {
+                    waitingForPermission = true
+                    logScreenCapturePermissionGuidance()
+                }
+                // Poll only the read-only preflight flag; no ScreenCaptureKit calls and
+                // therefore no repeated macOS permission alerts.
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                continue
+            }
+        }
         do {
             try await capture.start(displayID: displayID)
             lastError = ""
+            waitingForPermission = false
             Log.shared.info("capture running")
             while capture.isRunning && !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 250_000_000)
@@ -123,6 +164,28 @@ let captureTask = Task.detached(priority: .userInitiated) {
         } catch {
             let nsError = error as NSError
             let text = "\(error.localizedDescription) [\(nsError.domain) \(nsError.code)]"
+            if isScreenCapturePermissionError(error) {
+                if !waitingForPermission {
+                    waitingForPermission = true
+                    logScreenCapturePermissionGuidance()
+                }
+                // Do not call ScreenCaptureKit again while TCC denies capture. Only
+                // resume automatically if preflight was denied and later flips true;
+                // if preflight claims granted but SCK still declines, wait for relaunch.
+                if CGPreflightScreenCaptureAccess() {
+                    Log.shared.warn("Screen Recording preflight looks granted, but ScreenCaptureKit still declined (\(text)); waiting for relaunch.")
+                    while !Task.isCancelled {
+                        try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    }
+                    break
+                }
+                while !Task.isCancelled && !CGPreflightScreenCaptureAccess() {
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                }
+                if Task.isCancelled { break }
+                Log.shared.info("Screen Recording permission now appears granted; retrying capture once")
+                continue
+            }
             if text != lastError {
                 lastError = text
                 Log.shared.error("capture not ready: \(text)")
